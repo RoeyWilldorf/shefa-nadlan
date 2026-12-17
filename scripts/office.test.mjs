@@ -413,3 +413,11 @@ test("office routing, property approval, deal accounting, draft PDFs and snapsho
   assert.equal(backup.tables.office_document_refs.length,1);
   assert.doesNotMatch(backup.tables.office_document_refs[0].draft_body,/בלעדיות|להמחשה/);
 });
+
+test("purchase tax: additional-apartment rates run to 10.2.2027 and the purchased share is 0-100%",async()=>{
+  const {estimatePurchase}=await import("../dist/tax.mjs");
+  assert.equal(estimatePurchase({price:2000000,percent:100,kind:"additional",date:"2027-02-10"}).total,160000);
+  assert.throws(()=>estimatePurchase({price:2000000,percent:100,kind:"additional",date:"2027-02-11"}));
+  assert.throws(()=>estimatePurchase({price:2000000,percent:150,kind:"single",date:"2026-12-17"}),/100%/);
+  assert.throws(()=>estimatePurchase({price:2000000,percent:0,kind:"single",date:"2026-12-17"}));
+});

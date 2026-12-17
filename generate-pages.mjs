@@ -402,7 +402,7 @@ const calculators = [
       <p>המדרגות שלהלן חלות על עסקאות מ־16.1.2025 ועד 15.1.2028, וכך הן מחושבות במחשבון.</p>
       <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">שווי הדירה</th><th scope="col">שיעור המס</th></tr></thead><tbody>${bracketRows(singleBrackets)}</tbody></table></div></section>
     <section><h2>מדרגות מס רכישה לדירה נוספת</h2>
-      <p>לעסקאות מ־16.1.2025 ועד 31.12.2026.</p>
+      <p>לעסקאות מ־16.1.2025 ועד 10.2.2027 (הוראת השעה הוארכה לפי הודעת רשות המסים מ־12.10.2026).</p>
       <div class="table-wrap"><table class="data-table"><thead><tr><th scope="col">שווי הדירה</th><th scope="col">שיעור המס</th></tr></thead><tbody>${bracketRows(additionalBrackets)}</tbody></table></div></section>
     <section><h2>דוגמה לחישוב</h2>
       <p>רוכש דירה יחידה שקונה דירה ב־2,500,000 ₪ לא ישלם מס על החלק הראשון (עד ${shekel(singleBrackets[0][0])}), ישלם 3.5% על החלק שבין המדרגה הראשונה ל־${shekel(singleBrackets[1][0])}, ו־5% על היתרה. המחשבון עושה את החישוב הזה עבורכם ומציג את הפירוט.</p></section>`,

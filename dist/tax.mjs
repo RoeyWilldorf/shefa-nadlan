@@ -3,7 +3,7 @@ export const singleBrackets = [[1978745, 0], [2347040, 0.035], [6055070, 0.05], 
 export const additionalBrackets = [[6055070, 0.08], [Infinity, 0.10]];
 export const purchaseRules = {
   single: {lastDate: "2028-01-15", brackets: singleBrackets},
-  additional: {lastDate: "2026-12-31", brackets: additionalBrackets},
+  additional: {lastDate: "2027-02-10", brackets: additionalBrackets},
 };
 
 export function estimatePurchase({price, percent, kind, date}) {
@@ -11,6 +11,7 @@ export function estimatePurchase({price, percent, kind, date}) {
   if (!rule || date < PURCHASE_START || date > rule.lastDate) {
     throw new Error("תאריך העסקה מחוץ לתקופה שהמחשבון מכסה לסוג הרכישה שנבחר. אפשר לעבור לסימולטור הרשמי.");
   }
+  if (!(percent > 0 && percent <= 100)) throw new Error("החלק הנרכש צריך להיות בין 0.01% ל־100%.");
   const share = percent / 100;
   let lower = 0;
   const bands = [];
