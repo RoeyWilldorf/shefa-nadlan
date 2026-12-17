@@ -42,8 +42,8 @@
   </script>
   <link rel="icon" href="/media/shefa-round.webp" type="image/webp">
   <link rel="preload" href="media/hero.webp" as="image">
-  <link rel="stylesheet" href="/styles.css?v=24">
-  <script type="module" src="/app.mjs?v=16"></script>
+  <link rel="stylesheet" href="/styles.css?v=26">
+  <script type="module" src="/app.mjs?v=17"></script>
   <script type="module" src="/site-tools.mjs?v=3"></script>
 </head>
 <body data-site-tools="public">
@@ -148,11 +148,14 @@
         <div class="results-bar">
           <p id="count" role="status" aria-atomic="true"></p>
           <button class="button outline saved-filter" id="saved-filter" type="button" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#heart"/></svg> שמורים <span data-saved-count>0</span></button>
+          <button class="button outline map-toggle" id="map-toggle" type="button" aria-pressed="false" aria-controls="results-map"><svg class="icon" aria-hidden="true"><use href="#pin"/></svg> מפה</button>
           <button class="text-button" id="reset" type="button" hidden>ניקוי סינון</button><button class="text-button notify-link" type="button" data-contact="alert" id="notify-similar"><svg class="icon" aria-hidden="true"><use href="#info"/></svg>עדכנו אותי על נכסים כאלה</button>
           <span class="legacy-tools" hidden><button type="button" id="compare-open" disabled>השוואה</button><button type="button" id="search-save">שמירת חיפוש</button><button type="button" id="search-load" disabled>טעינת חיפוש</button></span>
           <span id="compare-status" role="status" class="sr-only"></span><span id="search-save-status" role="status"></span>
         </div>
         <p class="field-error" id="catalog-error" role="status" hidden>כרגע לא ניתן לטעון את הנכסים. נסו לרענן את העמוד או התקשרו אלינו.</p>
+        <div id="results-map" class="property-map results-map" role="region" aria-label="מפת הנכסים בתוצאות החיפוש" hidden></div>
+        <p class="section-caption map-note" id="map-note" hidden>המיקומים במפה משוערים, לפי השכונה או היישוב. הכתובת המדויקת נמסרת בתיאום סיור.</p>
         <div id="cards" class="cards"><!-- BEGIN LISTING LINKS -->
           
         <!-- END LISTING LINKS --></div>

@@ -36,7 +36,7 @@ function layout({path, title, description, contents, image, head = ""}) {
   <meta property="og:url" content="${url.href}">
   ${image ? `<meta property="og:image" content="${new URL(image, origin).href}">` : ""}
   <link rel="icon" href="/media/shefa-round.webp" type="image/webp">
-  <link rel="stylesheet" href="/styles.css?v=24">
+  <link rel="stylesheet" href="/styles.css?v=26">
   <script type="module" src="/page.mjs?v=10"></script>
   <script type="module" src="/site-tools.mjs?v=3"></script>
 ${head}</head>
@@ -175,7 +175,7 @@ function areaPage(town) {
     {"@type":"ListItem",position:1,name:"דף הבית",item:new URL("/", origin).href},
     {"@type":"ListItem",position:2,name:`נדל״ן ב${town}`,item:new URL(`/areas/${slug}.html`, origin).href}]};
   return layout({path: `/areas/${slug}.html`, title, description, image: "/media/hero.webp",
-    head: `  <script type="module" src="/area.mjs?v=3"></script>\n  <script type="application/ld+json">${JSON.stringify(crumbs)}</script>\n${faqLd(areaFaq(town))}`,
+    head: `  <script type="module" src="/area.mjs?v=4"></script>\n  <script type="application/ld+json">${JSON.stringify(crumbs)}</script>\n${faqLd(areaFaq(town))}`,
     contents: `
   <nav class="breadcrumbs" aria-label="מיקום באתר"><a href="/">דף הבית</a><span aria-hidden="true">/</span><a href="/#areas">אזורים</a><span aria-hidden="true">/</span><span aria-current="page">${escaped(town)}</span></nav>
   <article class="area-page">
@@ -549,7 +549,7 @@ function dealPage(page) {
   const crumbs = [["דף הבית", "/"], ["גדרה", "/areas/gedera.html"], [page.h1, path]];
   const other = page.deal === "sale" ? ["/areas/gedera-for-rent.html", "נכסים להשכרה בגדרה"] : ["/areas/gedera-for-sale.html", "נכסים למכירה בגדרה"];
   return layout({path, title: page.title, description: page.description, image: "/media/hero.webp",
-    head: `  <script type="module" src="/area.mjs?v=3"></script>\n${crumbsLd(crumbs)}${faqLd(page.faq)}`,
+    head: `  <script type="module" src="/area.mjs?v=4"></script>\n${crumbsLd(crumbs)}${faqLd(page.faq)}`,
     contents: `
   ${crumbsNav(crumbs)}
   <article class="area-page">
@@ -588,7 +588,7 @@ function neighborhoodPage(hood) {
     [`יש לי נכס ${inPlace(hood.name)}. כמה הוא שווה?`, `השאירו פרטים לבקשת הערכת שווי. נשווה את הנכס לעסקאות דומות בשכונה ובגדרה, ונציע מחיר שיווק ותוכנית שיווק - בלי התחייבות.`],
   ];
   return layout({path, title, description, image: "/media/hero.webp",
-    head: `  <script type="module" src="/area.mjs?v=3"></script>\n${crumbsLd(crumbs)}${faqLd(faq)}`,
+    head: `  <script type="module" src="/area.mjs?v=4"></script>\n${crumbsLd(crumbs)}${faqLd(faq)}`,
     contents: `
   ${crumbsNav(crumbs)}
   <article class="area-page">

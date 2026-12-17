@@ -38,3 +38,25 @@ async function render() {
   box.innerHTML=list.map(card).join("");
 }
 if (box&&!box.dataset.ssr) render(); // pages served by the Worker already contain the listings
+
+// Map of this area's listings, under the list.
+async function areaMap() {
+  if (!box) return;
+  let live = [];
+  try {
+    const response = await fetch("/api/catalog");
+    if (response.ok) live = (await response.json()).properties ?? [];
+  } catch { return; }
+  const list = live.filter(listingFilter({town, deal: box.dataset.deal, neighborhood: box.dataset.neighborhood}));
+  if (!list.length) return;
+  const wrap = document.createElement("div");
+  wrap.className = "area-map-wrap";
+  wrap.innerHTML = `<h3 class="map-heading">הנכסים על המפה</h3><div class="property-map" role="region" aria-label="מפת הנכסים באזור"></div>
+    <p class="section-caption">המיקומים משוערים, לפי השכונה או היישוב. הכתובת המדויקת נמסרת בתיאום סיור.</p>`;
+  box.after(wrap);
+  try {
+    const {drawListings} = await import("./property-map.mjs?v=3");
+    if (!await drawListings(wrap.querySelector(".property-map"), list)) wrap.remove();
+  } catch { wrap.remove(); }
+}
+areaMap();

@@ -15,6 +15,8 @@ import {injectListings,injectSold} from "./site-pages.mjs";
 import {remindLeads,weeklyReport,isWeekly} from "./site-cron.mjs";
 import {robotsTxt,sitemapXml,aiCopy,aiCopyPath,notFoundPage,publicHtml,publicHeaders,writeCopy} from "./site-growth.mjs";
 import {notifyReady,sendEmail,leadEmail,notifyMatches} from "./site-notify.mjs";
+import {whatsappReady,leadWhatsApp,sendWhatsApp} from "./site-whatsapp.mjs";
+import {placeLookup} from "./site-places.mjs";
 import {countView,statsReport} from "./site-stats.mjs";
 import {socialStatus,connectRedirect,connectCallback,updateSocial,publishProperty,autoPublish} from "./site-social.mjs";
 import {townSlugs} from "../dist/listings.mjs";
@@ -262,6 +264,7 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     // Old sample-listing pages: send visitors to the real listings.
     if (/^\/properties\/[\w-]+\.html$/.test(path)&&(method==="GET"||method==="HEAD")) return redirect("/#listings",{"Cache-Control":"public, max-age=3600"});
     if (path==="/robots.txt"&&method==="GET") return robotsTxt(url);
+    if (path==="/api/place"&&method==="GET") return placeLookup(env,url);
     if (path==="/sitemap.xml"&&method==="GET") return sitemapXml(url,guides,()=>inner("/api/catalog"));
     // ---- Facebook / Instagram publishing ----
     const forbidden=()=>new Response(JSON.stringify({error:"אזור המשרד זמין לבעל האתר לאחר התחברות."}),{status:403,headers:{"Content-Type":"application/json; charset=utf-8"}});
@@ -328,13 +331,17 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
 
     const init={method,headers,redirect:"manual"};
     // New inquiries are read here first so the office can be emailed about them.
-    const inquiryText=path==="/api/inquiries"&&method==="POST"&&notifyReady(env)?await request.text():null;
+    const inquiryText=path==="/api/inquiries"&&method==="POST"&&(notifyReady(env)||whatsappReady(env))?await request.text():null;
     if (inquiryText!==null) init.body=inquiryText;
     else if (method!=="GET"&&method!=="HEAD") {init.body=request.body; init.duplex="half";}
     let response=await worker.fetch(new Request(request.url,init),innerEnv,ctx);
     const later=promise=>{const task=promise.catch(error=>console.error("notify_error",error?.message)); if (ctx?.waitUntil) ctx.waitUntil(task); return task;};
     if (inquiryText!==null&&response.status===201) {
-      try { const {subject,html}=leadEmail(JSON.parse(inquiryText),url.origin); later(sendEmail(env,subject,html)); } catch {}
+      try {
+        const lead=JSON.parse(inquiryText);
+        if (notifyReady(env)) { const {subject,html}=leadEmail(lead,url.origin); later(sendEmail(env,subject,html)); }
+        if (whatsappReady(env)) later(sendWhatsApp(env,leadWhatsApp(lead,url.origin)));
+      } catch {}
     }
     const savedProperty=owner&&response.ok&&path.match(/^\/api\/office\/properties(?:\/([0-9a-f-]{36}))?$/i);
     if (savedProperty&&(method==="POST"||method==="PUT")) {

@@ -27,10 +27,14 @@ function frame(title,body,origin) {
 }
 const row=(label,value)=>value?`<tr><td style="padding:3px 0 3px 14px;color:#53645a;white-space:nowrap">${label}</td><td style="padding:3px 0"><b>${esc(value)}</b></td></tr>`:"";
 
+export function leadKind(data) {
+  if (/^בקשת הערכת שווי/.test(data.message||"")) return "בקשת הערכת שווי";
+  if (/^ביקש\/ה עדכון/.test(data.message||"")) return "בקשה לעדכון על נכס";
+  return intents[data.intent]||"פנייה";
+}
+
 export function leadEmail(data,origin) {
-  const valuation=/^בקשת הערכת שווי/.test(data.message||"");
-  const alert=/^ביקש\/ה עדכון/.test(data.message||"");
-  const kind=valuation?"בקשת הערכת שווי":alert?"בקשה לעדכון על נכס":intents[data.intent]||"פנייה";
+  const kind=leadKind(data);
   const subject=`ליד חדש מהאתר: ${kind}${data.town?` · ${data.town}`:""} · ${data.name}`;
   const greeting=`שלום ${data.name}, כאן שפע נדל״ן - קיבלנו את הפנייה שלך מהאתר.`;
   const body=`<table style="border-collapse:collapse">${row("סוג פנייה",kind)}${row("שם",data.name)}${row("טלפון",data.phone)}${row("דוא״ל",data.email)}

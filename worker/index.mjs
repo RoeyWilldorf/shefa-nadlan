@@ -562,7 +562,7 @@ async function listingPage(env,id,url,assets) {
     <div class="mobile-cta" role="region" aria-label="יצירת קשר מהירה"><div><strong><bdi>${nis(property.price)}</bdi></strong>${property.deal==="rent"?" לחודש":""}</div>
       <a class="button outline" href="tel:${brandContacts[0].tel}" aria-label="התקשרו ל${brandContacts[0].name}">${icon("phone")}<span>חיוג</span></a>
       <button class="button whatsapp-cta" type="button" data-whatsapp-property="${id}">${icon("chat")}<span>WhatsApp</span></button></div>
-    <script type="application/json" id="live-property">${JSON.stringify(property).replace(/</g,"\\u003c")}</script>`;
+    <script type="application/json" id="live-property">${JSON.stringify(property).replace(/</g,"\\u003c")}</script><script type="module" src="/property-map.mjs?v=3"></script>`;
   const template=assets["/properties/gedera-01.html"].text;
   const canonical=escaped(`${url.origin}${url.pathname}`);
   const page=template.replace(/<title>.*?<\/title>/,()=>`<title>${title} | שפע נדל״ן</title>`)

@@ -7,6 +7,34 @@ import {bindEngagement, isSaved, propertyUrl, syncSavedControls} from "./engagem
 import {brandContacts} from "./brand.mjs";
 import {bindComparison,bindSavedSearch,compareControl} from "./compare-listings.mjs";
 
+// Map view: shows every result of the current search (not only the current page of cards).
+const mapToggle = document.querySelector("#map-toggle");
+const resultsMap = document.querySelector("#results-map");
+const mapNote = document.querySelector("#map-note");
+let mapResults = [];
+let mapTimer;
+function refreshMap() {
+  if (mapToggle.getAttribute("aria-pressed") !== "true") return;
+  clearTimeout(mapTimer);
+  mapTimer = setTimeout(async () => {
+    try {
+      const {drawListings} = await import("./property-map.mjs?v=3");
+      const placed = await drawListings(resultsMap, mapResults);
+      const missing = mapResults.length - placed;
+      mapNote.textContent = "המיקומים במפה משוערים, לפי השכונה או היישוב. הכתובת המדויקת נמסרת בתיאום סיור." + (missing > 0 ? ` ${missing === 1 ? "נכס אחד לא מופיע" : `${missing} נכסים לא מופיעים`} במפה.` : "");
+    } catch {
+      mapNote.textContent = "כרגע לא ניתן לטעון את המפה. הנכסים מופיעים ברשימה.";
+    }
+  }, 150);
+}
+mapToggle.addEventListener("click", () => {
+  const on = mapToggle.getAttribute("aria-pressed") !== "true";
+  mapToggle.setAttribute("aria-pressed", String(on));
+  resultsMap.hidden = !on;
+  mapNote.hidden = !on;
+  refreshMap();
+});
+
 const filtersForm = document.querySelector("#filters");
 const filterField = name => filtersForm.elements.namedItem(name);
 const sort = document.querySelector("#sort");
@@ -97,6 +125,7 @@ function renderResults() {
 
   if (error) {
     cards.replaceChildren();
+    mapResults = [];
     count.textContent = "יש לתקן את טווח המחיר כדי לראות תוצאות.";
     return false;
   }
@@ -104,6 +133,8 @@ function renderResults() {
   const selected = filterProperties({...filters, min, max}, sort.value);
   const results = savedFilter.getAttribute("aria-pressed") === "true" ? selected.filter(property => isSaved(property.id)) : selected;
   cards.innerHTML = results.slice(0, shown).map(propertyCard).join("");
+  mapResults = results;
+  refreshMap();
   const more = document.querySelector("#show-more");
   more.hidden = results.length <= shown;
   more.textContent = `הצגת עוד נכסים (${results.length - shown})`;
