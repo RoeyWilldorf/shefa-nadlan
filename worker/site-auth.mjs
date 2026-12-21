@@ -20,6 +20,8 @@ import {placeLookup} from "./site-places.mjs";
 import {countView,statsReport} from "./site-stats.mjs";
 import {socialStatus,connectRedirect,connectCallback,updateSocial,publishProperty,autoPublish} from "./site-social.mjs";
 import {townSlugs} from "../dist/listings.mjs";
+import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,SCOUT_DAILY_CRON} from "./site-scout.mjs";
+import {describeFromPhotos} from "./site-describe.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
 
 const SESSION_COOKIE="shefa_session";
@@ -108,6 +110,15 @@ export function kvBucket(kv) {
 }
 
 const escapeHtml=text=>String(text).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function scoutPage() {
+  return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow"><title>נכסים ללא תיווך וסטודיו | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp">
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=15"><link rel="stylesheet" href="/scout.css?v=1"><script type="module" src="/scout.mjs?v=1"></script></head>
+<body class="office-app scout-app"><a class="skip" href="#scout-main">דילוג לתוכן הראשי</a>
+<header class="scout-top"><a class="office-brand" href="/office"><img src="/media/shefa-round.webp" width="40" height="40" alt=""><span><strong>שפע נדל״ן</strong><small>חזרה לניהול המשרד</small></span></a>
+<nav class="scout-tabs" aria-label="כלים"><a href="#listings" data-tab="listings">🔎 נכסים ללא תיווך</a><a href="#studio" data-tab="studio">🖼️ תמונות עם לוגו</a><a href="#writer" data-tab="writer">✍️ תיאור מהתמונות</a><a href="#messages" data-tab="messages">💬 נוסחי הודעות</a></nav></header>
+<main id="scout-main" class="scout-main" tabindex="-1"><p id="scout-status" role="status" aria-live="polite"></p><div id="scout-view"></div></main></body></html>`;
+}
 function loginPage({error="",configured=true}={}) {
   const message=!configured
     ?`<p class="note" role="alert">הכניסה למשרד עדיין לא הוגדרה. יש להגדיר סיסמה (OFFICE_PASSWORD) בהגדרות השרת.</p>`
@@ -308,6 +319,25 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       if (!upstream.ok||!type.startsWith("image/")) return new Response("image not available",{status:502});
       return new Response(upstream.body,{headers:{"Content-Type":type,"Cache-Control":"no-store"}});
     }
+    // "שפע סורק": private listings from Yad2, ready owner messages, photo studio and copy from photos.
+    if ((path==="/office/scout"||path==="/office/scout/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login");
+      return new Response(method==="HEAD"?null:scoutPage(),{headers:htmlHeaders});
+    }
+    if (path.startsWith("/api/office/scout")) {
+      const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+      if (!owner) return reply({error:"אזור המשרד זמין לבעל האתר לאחר התחברות."},403);
+      if (method!=="GET"&&!sameOrigin(request)) return forbidden();
+      if (!env.DB) return reply({error:"מסד הנתונים לא מחובר."},503);
+      if (path==="/api/office/scout"&&method==="GET") return reply(await scoutList(env,{days:Number(url.searchParams.get("days"))||30}));
+      if (path==="/api/office/scout/run"&&method==="POST") return reply(await scanListings(env));
+      if (path==="/api/office/scout/report"&&method==="POST") return reply(await morningReport(env,url.origin));
+      if (path==="/api/office/scout/templates"&&method==="POST") return reply(await scoutSaveTemplates(env,await request.json().catch(()=>({}))));
+      if (path==="/api/office/scout/describe"&&method==="POST") return describeFromPhotos(env,await request.json().catch(()=>({})));
+      const one=path.match(/^\/api\/office\/scout\/listings\/([\w-]{4,20})$/);
+      if (one&&method==="POST") { const result=await scoutUpdate(env,one[1],await request.json().catch(()=>({}))); return reply(result,result.status||200); }
+      return reply({error:"not found"},404);
+    }
     if (path==="/api/office/ai-describe"&&method==="POST") {
       if (!owner||!sameOrigin(request)) return forbidden();
       if (!env.AI) return new Response(JSON.stringify({error:"כתיבה עם AI עדיין לא הופעלה בשרת."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
@@ -382,7 +412,12 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     }
     const origin=env.SITE_ORIGIN||"https://shefa-nadlan.roivil13.workers.dev";
     const loadCatalog=()=>worker.fetch(new Request(`${origin}/api/catalog`),env,ctx);
-    if (isWeekly(event.cron)) await weeklyReport(env,origin,loadCatalog,slugTowns);
-    else await remindLeads(env,origin);
+    if (event.cron===SCOUT_DAILY_CRON) await morningReport(env,origin);
+    else if (isWeekly(event.cron)) await weeklyReport(env,origin,loadCatalog,slugTowns);
+    else {
+      await remindLeads(env,origin).catch(error=>console.error("reminders_failed",error?.message));
+      const scan=await scanListings(env).catch(error=>({ok:false,error:error?.message}));
+      if (scan&&!scan.ok) console.error("scout_scan_failed",scan.error);
+    }
   }};
 }

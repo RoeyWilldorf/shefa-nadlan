@@ -69,11 +69,11 @@ async function loadImage(source) {
 }
 
 // Returns a JPEG Blob: enhanced (optional), resized and branded (optional).
-export async function preparePhoto(file,{enhance=true,brand=true}={}) {
+export async function preparePhoto(file,{enhance=true,brand=true,corner="bottom-right",scale=.13,maxSide=MAX_SIDE}={}) {
   const source=await loadImage(file);
   const w0=source.width||source.naturalWidth, h0=source.height||source.naturalHeight;
-  const scale=Math.min(1,MAX_SIDE/Math.max(w0,h0));
-  const width=Math.round(w0*scale), height=Math.round(h0*scale);
+  const resize=Math.min(1,maxSide/Math.max(w0,h0));
+  const width=Math.round(w0*resize), height=Math.round(h0*resize);
   const canvas=document.createElement("canvas");
   canvas.width=width;canvas.height=height;
   const ctx=canvas.getContext("2d",{willReadFrequently:true});
@@ -87,7 +87,7 @@ export async function preparePhoto(file,{enhance=true,brand=true}={}) {
   }
   if (brand) {
     const logo=await loadImage(brandLogo);
-    const box=brandPlacement({x:0,y:0,width,height},"bottom-right",.13);
+    const box=brandPlacement({x:0,y:0,width,height},corner,scale);
     ctx.save();
     ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=Math.round(box.width*.08);
     ctx.drawImage(logo,box.x,box.y,box.width,box.height);

@@ -94,8 +94,8 @@ export function publicHeaders(response,path,env) {
 }
 
 // ---------- AI marketing copy ----------
-const MODELS=["@cf/google/gemma-3-12b-it","@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
-const channelGuide={
+export const MODELS=["@cf/google/gemma-3-12b-it","@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+export const channelGuide={
   site:"תיאור לדף הנכס באתר, מותאם לגוגל (SEO): 120-170 מילים, משפט פתיחה עם סוג הנכס והיישוב, פסקאות קצרות, בלי אימוג׳ים.",
   facebook:"פוסט לפייסבוק: 70-120 מילים, פתיח שתופס את העין, 2-4 אימוג׳ים במידה, רשימת יתרונות קצרה, קריאה לפעולה, ו-3 עד 5 האשטאגים בעברית בסוף.",
   instagram:"כיתוב לאינסטגרם: 40-80 מילים, אנרגטי, אימוג׳ים במידה, קריאה לפעולה (לשלוח הודעה), ו-6 עד 10 האשטאגים בעברית בסוף.",
@@ -105,7 +105,7 @@ const channelGuide={
   landing:"דף נחיתה: כותרת ראשית, משפט משנה, 3-5 נקודות יתרון, וקריאה לפעולה ברורה.",
 };
 const featureWords={lift:"מעלית",parking:"חניה",shelter:"ממ״ד",balcony:"מרפסת",storage:"מחסן",yard:"חצר"};
-const toneGuide={warm:"חם ומזמין",luxury:"יוקרתי ומכובד",investor:"ענייני ומכוון למשקיעים (תשואה, ביקוש, פוטנציאל) בלי להבטיח תשואה",urgent:"דינמי עם תחושת הזדמנות, בלי לחץ מזויף"};
+export const toneGuide={warm:"חם ומזמין",luxury:"יוקרתי ומכובד",investor:"ענייני ומכוון למשקיעים (תשואה, ביקוש, פוטנציאל) בלי להבטיח תשואה",urgent:"דינמי עם תחושת הזדמנות, בלי לחץ מזויף"};
 
 function facts(p) {
   const specs=p.specs||{};
@@ -122,7 +122,7 @@ function facts(p) {
     p.description&&`תיאור מהמשרד: ${p.description}`,
   ].filter(Boolean).join("\n");
 }
-function parseCopy(text) {
+export function parseCopy(text) {
   let clean=String(text||"").replace(/^```[a-z]*\s*|```\s*$/gim,"").trim();
   const lines=clean.split("\n");
   let title=lines.shift()?.replace(/^(כותרת|title)\s*[:：]\s*/i,"").replace(/^[#*\s]+|[*\s]+$/g,"").trim()||"";
