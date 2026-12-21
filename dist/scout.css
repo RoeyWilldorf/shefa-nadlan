@@ -49,3 +49,4 @@
 .scout-main .office-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 @media (max-width:720px){.scout-card{grid-template-columns:1fr}.scout-top{padding:8px 12px}.scout-main{padding:12px}}
 .scout-main .button:disabled{opacity:.45;cursor:not-allowed}
+.scout-outreach{margin:8px 0;padding:6px 10px;border-radius:8px;background:#f2f6f2;font-weight:600}

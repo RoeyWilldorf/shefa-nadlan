@@ -1,5 +1,5 @@
 // Office page /office/scout: private listings from Yad2, photo studio (logo burned in), copy from photos, message templates.
-import {ownerMessage,defaultTemplates} from "./scout-message.mjs";
+import {ownerMessage,defaultTemplates,FOLLOWUP_DAYS} from "./scout-message.mjs";
 import {preparePhoto} from "./photo-enhance.mjs";
 
 const view=document.getElementById("scout-view");
@@ -49,6 +49,7 @@ function visible() {
     if (filters.deal!=="all"&&l.deal!==filters.deal) return false;
     if (filters.city&&l.city!==filters.city) return false;
     if (filters.stage==="open"&&["not_relevant","optout","signed"].includes(l.stage)) return false;
+    if (filters.stage==="followup") return outreach(l).kind==="followup";
     if (filters.stage!=="open"&&filters.stage!=="all"&&l.stage!==filters.stage) return false;
     if (filters.drops&&!(l.prev_price&&l.price<l.prev_price)) return false;
     if (filters.range!=="all") {
@@ -67,6 +68,7 @@ function card(l) {
   const drop=l.prev_price&&l.price<l.prev_price;
   const facts=[l.kind,l.rooms&&`${l.rooms} חד׳`,l.area&&`${l.area} מ״ר`,l.floor!=null&&`קומה ${l.floor}`].filter(Boolean).join(" · ");
   const place=[l.street&&`${l.street}${l.house?" "+l.house:""}`,l.neighborhood,l.city].filter(Boolean).join(", ");
+  const o=outreach(l);
   const stages=Object.entries(data.stages).map(([k,v])=>`<option value="${k}" ${k===l.stage?"selected":""}>${esc(v)}</option>`).join("");
   return `<article class="scout-card ${l.gone?"is-gone":""}" id="${esc(l.token)}" data-token="${esc(l.token)}">
     <a class="scout-photo" href="${adLink(l.token)}" target="_blank" rel="noopener noreferrer">${l.image?`<img src="${esc(l.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"<span>אין תמונה</span>"}</a>
@@ -82,16 +84,30 @@ function card(l) {
         <label class="field"><span>סטטוס</span><select name="stage">${stages}</select></label>
         <label class="field wide"><span>הערות</span><input name="notes" value="${esc(l.notes)}" autocomplete="off"></label>
       </div>
-      <details class="scout-message"><summary>💬 הודעה מוכנה לבעלים (${l.deal==="rent"?"השכרה":"מכירה"})</summary><textarea rows="12" name="message">${esc(message(l))}</textarea></details>
+      ${o.note?`<p class="scout-outreach">${esc(o.note)}</p>`:""}
+      ${o.kind?`<details class="scout-message" ${o.kind==="followup"?"open":""}><summary>${o.kind==="followup"?"🎁 הודעת המשך עם מבצע":"💬 הודעה מוכנה לבעלים"} (${l.deal==="rent"?"השכרה":"מכירה"})</summary><textarea rows="12" name="message">${esc(message(l,o.kind))}</textarea></details>`:""}
       <div class="office-actions">
-        <a class="button outline" href="${adLink(l.token)}" target="_blank" rel="noopener noreferrer">1. פתיחת המודעה (לטלפון)</a>
-        <button class="button primary" type="button" data-act="wa" ${waNumber(l.phone)&&l.stage!=="optout"?"":"disabled"}>2. שליחה ב-WhatsApp</button>
-        <button class="button outline" type="button" data-act="copy">העתקת ההודעה</button>
+        <a class="button outline" href="${adLink(l.token)}" target="_blank" rel="noopener noreferrer">${o.kind==="first"?"1. פתיחת המודעה (לטלפון)":"פתיחת המודעה"}</a>
+        ${o.kind?`<button class="button primary" type="button" data-act="wa" data-kind="${o.kind}" ${waNumber(l.phone)?"":"disabled"}>${o.kind==="first"?"2. שליחה ב-WhatsApp":"שליחת הודעת המשך ב-WhatsApp"}</button>
+        <button class="button outline" type="button" data-act="copy">העתקת ההודעה</button>`:""}
         ${waNumber(l.phone)?`<a class="button outline" href="tel:${esc(l.phone)}">📞 חיוג</a>`:""}
       </div>
     </div></article>`;
 }
-const message=l=>ownerMessage(l,data.templates,localStorage.getItem(AGENT_KEY)||"רועי");
+// What may be sent to this owner now: one first message, then one follow-up FOLLOWUP_DAYS later. Never more.
+function outreach(l) {
+  const first=l.contacted_at||l.phone_contacted_at;
+  if (l.stage==="optout"||l.phone_optout) return {kind:null,note:"🚫 בעל הנכס ביקש לא לפנות אליו."};
+  if (!first) return {kind:"first",note:""};
+  const sentNote=`✓ נשלחה הודעה ${when(first)}${!l.contacted_at?" (לאותו טלפון, במודעה אחרת)":""}.`;
+  const followed=l.followup_at||l.phone_followup_at;
+  if (followed) return {kind:null,note:`${sentNote} ✓ נשלחה הודעת המשך ${when(followed)}. לא שולחים יותר.`};
+  if (["interested","signed","not_relevant"].includes(l.stage)) return {kind:null,note:sentNote};
+  const due=Date.parse(first)+FOLLOWUP_DAYS*DAY;
+  if (Date.now()<due) return {kind:null,note:`${sentNote} הודעת המשך עם מבצע תיפתח כאן ב-${when(new Date(due).toISOString()).split(",")[0]}.`};
+  return {kind:"followup",note:`${sentNote} 🎁 הגיע הזמן להודעת המשך עם מבצע לזמן מוגבל (אחרונה).`};
+}
+const message=(l,kind="first")=>ownerMessage(l,data.templates,localStorage.getItem(AGENT_KEY)||"רועי",kind);
 
 function renderListings() {
   const list=visible();
@@ -102,7 +118,7 @@ function renderListings() {
       <label class="field"><span>עסקה</span><select name="deal">${opt("all","הכל",filters.deal)}${opt("sale","מכירה",filters.deal)}${opt("rent","השכרה",filters.deal)}</select></label>
       <label class="field"><span>תקופה</span><select name="range">${opt("1","חדשים מ-24 שעות",filters.range)}${opt("7","חדשים מ-7 ימים",filters.range)}${opt("30","חדשים מ-30 יום",filters.range)}${opt("all","כל המודעות",filters.range)}</select></label>
       <label class="field"><span>יישוב</span><select name="city">${opt("","כל היישובים",filters.city)}${cities.map(c=>opt(c,c,filters.city)).join("")}</select></label>
-      <label class="field"><span>סטטוס</span><select name="stage">${opt("open","פתוחים לטיפול",filters.stage)}${opt("all","הכל",filters.stage)}${Object.entries(data.stages).map(([k,v])=>opt(k,v,filters.stage)).join("")}</select></label>
+      <label class="field"><span>סטטוס</span><select name="stage">${opt("open","פתוחים לטיפול",filters.stage)}${opt("followup","🎁 מחכים להודעת המשך",filters.stage)}${opt("all","הכל",filters.stage)}${Object.entries(data.stages).map(([k,v])=>opt(k,v,filters.stage)).join("")}</select></label>
       <label class="field"><span>חיפוש</span><input name="q" value="${esc(filters.q)}" placeholder="רחוב, שכונה, שם…"></label>
       <label class="office-check"><input type="checkbox" name="drops" ${filters.drops?"checked":""}> רק ירידות מחיר</label>
       <label class="field"><span>שם השולח בהודעה</span><input name="agent" value="${esc(localStorage.getItem(AGENT_KEY)||"רועי")}"></label>
@@ -131,13 +147,14 @@ view.addEventListener("change",async event=>{
   const article=el.closest(".scout-card");
   if (!article||!["ownerName","phone","stage","notes"].includes(el.name)) return;
   const l=await saveListing(article,{[el.name]:el.value});
-  if (el.name!=="notes") {
-    const box=article.querySelector("textarea[name=message]");
-    if (box&&el.name==="ownerName") box.value=message(l);
-    const wa=article.querySelector('[data-act="wa"]');
-    wa.disabled=!(waNumber(l.phone)&&l.stage!=="optout");
-  }
+  if (el.name!=="notes") rerender(article,l);
 });
+function rerender(article,l) {
+  const open=article.querySelector(".scout-message")?.open;
+  article.outerHTML=card(l);
+  const fresh=document.getElementById(l.token);
+  if (open&&fresh?.querySelector(".scout-message")) fresh.querySelector(".scout-message").open=true;
+}
 view.addEventListener("input",event=>{ if (event.target.name==="q"&&event.target.closest(".scout-filters")) { filters.q=event.target.value; clearTimeout(view._t); view._t=setTimeout(()=>{renderListings();document.querySelector('.scout-filters [name=q]')?.focus();},400);} });
 
 view.addEventListener("click",async event=>{
@@ -156,13 +173,22 @@ view.addEventListener("click",async event=>{
   const article=button.closest(".scout-card");
   if (!article) return;
   const l=data.listings.find(x=>x.token===article.dataset.token);
-  const text=article.querySelector("textarea[name=message]").value;
+  const text=article.querySelector("textarea[name=message]")?.value||"";
   if (act==="copy") { await navigator.clipboard.writeText(text).then(()=>say("ההודעה הועתקה ✓"),()=>say("ההעתקה נכשלה. סמנו את הטקסט והעתיקו ידנית.",true)); article.querySelector(".scout-message").open=true; }
   if (act==="wa") {
     const number=waNumber(l.phone);
     if (!number) return;
+    const kind=button.dataset.kind;
+    if (outreach(l).kind!==kind) return;
     window.open(`https://wa.me/${number}?text=${encodeURIComponent(text)}`,"_blank","noopener");
-    if (l.stage==="new") { await saveListing(article,{stage:"contacted"}); article.querySelector("select[name=stage]").value="contacted"; }
+    try {
+      const result=await api(`/api/office/scout/listings/${l.token}`,{sent:kind});
+      if (kind==="first") { l.contacted_at=result.at; if (l.stage==="new") l.stage="contacted"; } else l.followup_at=result.at;
+      if (kind==="followup") for (const other of data.listings) if (other!==l&&other.phone&&other.phone.replace(/\D/g,"")===l.phone.replace(/\D/g,"")) other.phone_followup_at=result.at;
+      for (const other of data.listings) if (other!==l&&other.phone&&other.phone.replace(/\D/g,"")===l.phone.replace(/\D/g,"")&&kind==="first") other.phone_contacted_at=result.at;
+      say(kind==="first"?"נרשם שנשלחה הודעה ✓ הודעה נוספת לא תישלח לבעלים האלה.":"נרשמה הודעת ההמשך ✓ זו הייתה ההודעה האחרונה לבעלים האלה.");
+    } catch(error) { say(error.message,true); }
+    rerender(article,l);
   }
 });
 
@@ -271,6 +297,10 @@ function renderMessages() {
   <p class="office-small">כדאי לכתוב רק יתרונות שהמשרד באמת נותן, ולהשאיר את שורת ההסרה בסוף. פנייה שיווקית בהודעה לאדם פרטי בלי הסכמה מראש עלולה להיחשב ״דבר פרסומת״ לפי חוק התקשורת (חוק הספאם). לכן מומלץ להתחיל בשיחת טלפון, ולשלוח את ההודעה למי שאמר שמתאים לו.</p>
   <label class="field wide"><span>🏠 הודעה לבעלים שמוכרים</span><textarea name="sale" rows="16">${esc(t.sale)}</textarea></label>
   <label class="field wide"><span>🔑 הודעה לבעלים שמשכירים</span><textarea name="rent" rows="14">${esc(t.rent)}</textarea></label>
+  <h2>🎁 הודעת המשך עם מבצע (נשלחת פעם אחת, ${FOLLOWUP_DAYS} יום אחרי ההודעה הראשונה)</h2>
+  <p class="office-small">החליפו את השורה שבסוגריים המרובעים בהטבה אמיתית שהמשרד נותן. <code>{תאריך}</code> הוא שבוע מיום השליחה.</p>
+  <label class="field wide"><span>הודעת המשך למוכרים</span><textarea name="followup_sale" rows="12">${esc(t.followup_sale)}</textarea></label>
+  <label class="field wide"><span>הודעת המשך למשכירים</span><textarea name="followup_rent" rows="12">${esc(t.followup_rent)}</textarea></label>
   <div class="office-actions"><button class="button primary" type="button" data-tpl="save">שמירה</button><button class="button outline" type="button" data-tpl="reset">חזרה לנוסח המקורי</button></div>`;
 }
 
@@ -291,7 +321,7 @@ view.addEventListener("click",async event=>{
   const tpl=event.target.closest("[data-tpl]");
   if (tpl) {
     try {
-      const templates=await api("/api/office/scout/templates",tpl.dataset.tpl==="reset"?{reset:true}:{sale:fieldVal("sale"),rent:fieldVal("rent")});
+      const templates=await api("/api/office/scout/templates",tpl.dataset.tpl==="reset"?{reset:true}:Object.fromEntries(Object.keys(defaultTemplates).map(k=>[k,fieldVal(k)])));
       if (data) data.templates=templates; say("הנוסחים נשמרו ✓"); renderMessages();
     } catch(error) { say(error.message,true); }
   }

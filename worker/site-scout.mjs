@@ -9,7 +9,7 @@
 //                   owner automatically: the office opens WhatsApp with the text and sends it by hand.
 import {sendEmail,notifyReady} from "./site-notify.mjs";
 import {sendWhatsApp,whatsappReady} from "./site-whatsapp.mjs";
-import {defaultTemplates} from "../dist/scout-message.mjs";
+import {defaultTemplates,FOLLOWUP_DAYS} from "../dist/scout-message.mjs";
 export {ownerMessage,defaultTemplates} from "../dist/scout-message.mjs";
 
 const YAD2="https://www.yad2.co.il";
@@ -180,35 +180,61 @@ export async function scanListings(env,now=new Date(),fetchPage=getPage) {
 
 // ---------- office API ----------
 
+// Digits of a stored phone in SQL, so "052-111 2233" and "0521112233" are the same owner.
+const PHONE=t=>`replace(replace(replace(${t}.phone,'-',''),' ',''),'+972','0')`;
+const followupDue=now=>new Date(now.getTime()-FOLLOWUP_DAYS*86400000).toISOString();
+
 export async function scoutList(env,{days=30}={}) {
   const db=env.DB;
   const since=new Date(Date.now()-days*86400000).toISOString();
   const gone=new Date(Date.now()-GONE_DAYS*86400000).toISOString();
-  const {results}=await db.prepare(`SELECT *, CASE WHEN last_seen<? THEN 1 ELSE 0 END AS gone FROM scout_listings
-    WHERE ad_type='private' AND (first_seen>=? OR stage<>'new' OR (price_changed_at IS NOT NULL AND price_changed_at>=?))
-    ORDER BY baseline, COALESCE(posted_at,first_seen) DESC LIMIT 600`).bind(gone,since,since).all();
+  const {results}=await db.prepare(`SELECT l.*, CASE WHEN l.last_seen<? THEN 1 ELSE 0 END AS gone,
+    (SELECT max(o.contacted_at) FROM scout_listings o WHERE o.token<>l.token AND ${PHONE("o")}<>'' AND ${PHONE("o")}=${PHONE("l")}) AS phone_contacted_at,
+    (SELECT max(o.followup_at) FROM scout_listings o WHERE o.token<>l.token AND ${PHONE("o")}<>'' AND ${PHONE("o")}=${PHONE("l")}) AS phone_followup_at,
+    EXISTS(SELECT 1 FROM scout_listings o WHERE o.token<>l.token AND ${PHONE("o")}<>'' AND ${PHONE("o")}=${PHONE("l")} AND o.stage='optout') AS phone_optout
+    FROM scout_listings l
+    WHERE l.ad_type='private' AND (l.first_seen>=? OR l.stage<>'new' OR l.contacted_at IS NOT NULL OR (l.price_changed_at IS NOT NULL AND l.price_changed_at>=?))
+    ORDER BY l.baseline, COALESCE(l.posted_at,l.first_seen) DESC LIMIT 600`).bind(gone,since,since).all();
   const [last_run,last_ok,templates,reported,cursor]=await Promise.all(["last_run","last_ok","templates","reported_at","cursor"].map(key=>getState(db,key)));
   const total=(await db.prepare("SELECT count(*) AS n FROM scout_listings WHERE ad_type='private' AND last_seen>=?").bind(gone).first())?.n||0;
   return {listings:results,status:{last_run,last_ok,reported,total,cycles:cursor?.cycles||0,email:notifyReady(env),whatsapp:whatsappReady(env)},
-    templates:{...defaultTemplates,...(templates||{})},stages:scoutStages};
+    templates:{...defaultTemplates,...(templates||{})},stages:scoutStages,followupDays:FOLLOWUP_DAYS};
 }
 
-export async function scoutUpdate(env,token,data) {
-  const row=await env.DB.prepare("SELECT token FROM scout_listings WHERE token=?").bind(token).first();
+export async function scoutUpdate(env,token,data,now=new Date()) {
+  const db=env.DB, at=now.toISOString();
+  const row=await db.prepare("SELECT * FROM scout_listings WHERE token=?").bind(token).first();
   if (!row) return {error:"המודעה לא נמצאה.",status:404};
+  // One first message per owner, and one follow-up after FOLLOWUP_DAYS. Recorded when WhatsApp is opened.
+  if (data.sent==="first"||data.sent==="followup") {
+    const same=row.phone?(await db.prepare(`SELECT max(contacted_at) AS contacted, max(followup_at) AS followed, max(stage='optout') AS optout FROM scout_listings o WHERE ${PHONE("o")}=? AND ${PHONE("o")}<>''`)
+      .bind(row.phone.replace(/[-\s]/g,"").replace(/^\+972/,"0")).first()):{};
+    if (row.stage==="optout"||same?.optout) return {error:"בעל הנכס ביקש לא לפנות אליו.",status:409};
+    if (data.sent==="first") {
+      if (row.contacted_at||same?.contacted) return {error:"כבר נשלחה הודעה לבעל הנכס הזה.",status:409};
+      await db.prepare("UPDATE scout_listings SET contacted_at=?,stage=CASE WHEN stage='new' THEN 'contacted' ELSE stage END,updated_at=? WHERE token=?").bind(at,at,token).run();
+    } else {
+      const first=row.contacted_at||same?.contacted;
+      if (!first) return {error:"עוד לא נשלחה הודעה ראשונה.",status:409};
+      if (row.followup_at||same?.followed) return {error:"כבר נשלחה הודעת המשך לבעל הנכס הזה.",status:409};
+      if (Date.parse(first)>Date.parse(followupDue(now))) return {error:`הודעת המשך אפשר לשלוח ${FOLLOWUP_DAYS} יום אחרי ההודעה הראשונה.`,status:409};
+      await db.prepare("UPDATE scout_listings SET followup_at=?,updated_at=? WHERE token=?").bind(at,at,token).run();
+    }
+    return {ok:true,at};
+  }
   const stage=Object.hasOwn(scoutStages,data.stage)?data.stage:null;
   const phone=typeof data.phone==="string"?data.phone.replace(/[^\d+\-\s]/g,"").trim().slice(0,20):null;
   const notes=typeof data.notes==="string"?data.notes.trim().slice(0,1000):null;
   const name=typeof data.ownerName==="string"?data.ownerName.trim().slice(0,60):null;
-  await env.DB.prepare(`UPDATE scout_listings SET stage=COALESCE(?,stage),phone=COALESCE(?,phone),notes=COALESCE(?,notes),owner_name=COALESCE(?,owner_name),updated_at=? WHERE token=?`)
-    .bind(stage,phone,notes,name,new Date().toISOString(),token).run();
+  await db.prepare(`UPDATE scout_listings SET stage=COALESCE(?,stage),phone=COALESCE(?,phone),notes=COALESCE(?,notes),owner_name=COALESCE(?,owner_name),updated_at=? WHERE token=?`)
+    .bind(stage,phone,notes,name,at,token).run();
   return {ok:true};
 }
 
 export async function scoutSaveTemplates(env,data) {
   const clean=value=>typeof value==="string"&&value.trim().length>20?value.trim().slice(0,3000):null;
   const templates={};
-  for (const deal of ["sale","rent"]) if (clean(data?.[deal])) templates[deal]=clean(data[deal]);
+  for (const key of Object.keys(defaultTemplates)) if (clean(data?.[key])) templates[key]=clean(data[key]);
   if (data?.reset===true) { await env.DB.prepare("DELETE FROM scout_state WHERE key='templates'").run(); return {...defaultTemplates}; }
   await putState(env.DB,"templates",templates).run();
   return {...defaultTemplates,...templates};
@@ -238,6 +264,8 @@ export async function morningReport(env,origin,now=new Date()) {
     db.prepare("SELECT * FROM scout_listings WHERE ad_type='private' AND baseline=0 AND first_seen>? AND first_seen<=? ORDER BY deal, first_seen DESC LIMIT 80").bind(since,until).all(),
     db.prepare("SELECT * FROM scout_listings WHERE ad_type='private' AND price_changed_at>? AND price_changed_at<=? AND price<prev_price AND stage NOT IN ('optout','not_relevant') ORDER BY deal LIMIT 40").bind(since,until).all(),
   ]);
+  const {results:due}=await db.prepare(`SELECT * FROM scout_listings WHERE ad_type='private' AND contacted_at IS NOT NULL AND contacted_at<=? AND followup_at IS NULL
+    AND stage='contacted' AND last_seen>=? ORDER BY contacted_at LIMIT 40`).bind(followupDue(now),new Date(now.getTime()-GONE_DAYS*86400000).toISOString()).all();
   const lastRun=await getState(db,"last_run");
   const lastOk=await getState(db,"last_ok");
   const stale=!lastOk||Date.parse(lastOk)<now.getTime()-6*3600000;
@@ -245,8 +273,8 @@ export async function morningReport(env,origin,now=new Date()) {
   const section=(title,list,drop)=>list.length?`<h3 style="margin:20px 0 4px">${title} (${list.length})</h3><table style="border-collapse:collapse;width:100%">${list.map(l=>card(l,origin,drop)).join("")}</table>`:"";
   const warning=stale?`<p style="background:#fdecea;color:#8a1c14;padding:10px 12px;border-radius:8px">⚠️ הסורק לא הצליח לקרוא את יד2 ב-6 השעות האחרונות${lastRun?.error?` (${esc(lastRun.error)})`:""}. ייתכן שחסרים נכסים בדוח.</p>`:"";
   const body=`${warning}<p style="font-size:17px"><b>${fresh.length}</b> נכסים חדשים ללא תיווך · <b>${sales.length}</b> למכירה · <b>${rents.length}</b> להשכרה${drops.length?` · <b>${drops.length}</b> ירידות מחיר`:""}</p>
-    ${fresh.length||drops.length?"":"<p>לא עלו נכסים פרטיים חדשים באזור מאז הדוח הקודם.</p>"}
-    ${section("🏠 חדשים למכירה",sales)}${section("🔑 חדשים להשכרה",rents)}${section("📉 בעלים שהורידו מחיר",drops,true)}
+    ${fresh.length||drops.length||due.length?"":"<p>לא עלו נכסים פרטיים חדשים באזור מאז הדוח הקודם.</p>"}
+    ${section("🏠 חדשים למכירה",sales)}${section("🔑 חדשים להשכרה",rents)}${section("📉 בעלים שהורידו מחיר",drops,true)}${section(`🎁 הגיע הזמן להודעת המשך עם מבצע (עברו ${FOLLOWUP_DAYS} יום מהפנייה)`,due)}
     <p style="color:#53645a;margin-top:16px">טלפון הבעלים מופיע במודעה ביד2. במסך הסורק מדביקים אותו ולוחצים על WhatsApp. ההודעה המותאמת (מכירה או השכרה) נפתחת מוכנה, ושולחים אותה בעצמכם.</p>`;
   const html=`<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#20372e;max-width:640px">
     <h2 style="margin:0 0 12px;color:#153562">☀️ בוקר טוב! נכסים ללא תיווך בגדרה והסביבה</h2>${body}
@@ -258,9 +286,9 @@ export async function morningReport(env,origin,now=new Date()) {
   if (whatsappReady(env)) {
     const short=fresh.slice(0,12).map(l=>`• ${line(l)} · ${l.city}${l.street?` (${l.street})`:""} · ${priceText(l)}${l.deal==="rent"?" · להשכרה":""}`);
     const text=[`☀️ בוקר טוב! ${fresh.length} נכסים חדשים ללא תיווך (${sales.length} מכירה, ${rents.length} השכרה)${drops.length?`, ${drops.length} ירידות מחיר`:""}.`,
-      ...short,fresh.length>12?`ועוד ${fresh.length-12}…`:"",stale?"⚠️ הסורק לא הצליח לקרוא את יד2 לאחרונה.":"",`לפרטים והודעות מוכנות לבעלים: ${origin}/office/scout`].filter(Boolean).join("\n");
+      ...short,fresh.length>12?`ועוד ${fresh.length-12}…`:"",due.length?`🎁 ${due.length} בעלים מחכים להודעת המשך עם מבצע.`:"",stale?"⚠️ הסורק לא הצליח לקרוא את יד2 לאחרונה.":"",`לפרטים והודעות מוכנות לבעלים: ${origin}/office/scout`].filter(Boolean).join("\n");
     wa=await sendWhatsApp(env,text).catch(()=>false);
   }
   if (mail||wa) await putState(db,"reported_at",until).run();
-  return {sent:Boolean(mail||wa),mail:Boolean(mail),whatsapp:Boolean(wa),fresh:fresh.length,drops:drops.length};
+  return {sent:Boolean(mail||wa),mail:Boolean(mail),whatsapp:Boolean(wa),fresh:fresh.length,drops:drops.length,followups:due.length};
 }

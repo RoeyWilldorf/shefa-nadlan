@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS scout_listings (
   stage TEXT NOT NULL DEFAULT 'new',
   phone TEXT NOT NULL DEFAULT '',
   notes TEXT NOT NULL DEFAULT '',
+  contacted_at TEXT,
+  followup_at TEXT,
   updated_at TEXT NOT NULL
 );
 --> statement-breakpoint

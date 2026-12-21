@@ -86,3 +86,38 @@ test("owner messages differ for sale and rent and fill in the details", () => {
   assert.match(rent,/^שלום 👋/); assert.match(rent,/שוכרים/); assert.doesNotMatch(rent,/\{/);
   assert.equal(waNumber("052-750 4037"),"972527504037"); assert.equal(waNumber("08-123"),"");
 });
+
+test("one first message per owner (also by phone across ads), one follow-up after two weeks, reminded in the morning report", async () => {
+  const env={DB:localDatabase()};
+  const fetchPage=async url=>url.includes("/item/")?{status:404,html:""}:{status:200,html:feedHtml([ad("own01",2000000),ad("own02",1900000)],1)};
+  for (let i=0;i<4;i++) await scanListings(env,new Date(Date.UTC(2026,11,1,8,i*30)),fetchPage);
+  await scoutUpdate(env,"own01",{phone:"052-111 2233"});
+  await scoutUpdate(env,"own02",{phone:"0521112233"});
+  const t0=new Date("2026-12-01T10:00:00Z");
+  assert.equal((await scoutUpdate(env,"own01",{sent:"followup"},t0)).status,409,"no follow-up before a first message");
+  assert.equal((await scoutUpdate(env,"own01",{sent:"first"},t0)).ok,true);
+  assert.equal((await scoutUpdate(env,"own01",{sent:"first"},t0)).status,409,"second first message is blocked");
+  assert.equal((await scoutUpdate(env,"own02",{sent:"first"},t0)).status,409,"same owner phone on another ad is blocked");
+  const listed=(await scoutList(env,{days:400})).listings;
+  assert.equal(listed.find(l=>l.token==="own02").phone_contacted_at,t0.toISOString());
+  assert.equal(listed.find(l=>l.token==="own01").stage,"contacted");
+  assert.equal((await scoutUpdate(env,"own01",{sent:"followup"},new Date("2026-12-10T10:00:00Z"))).status,409,"too early for the follow-up");
+
+  const mails=[];
+  const realFetch=globalThis.fetch;
+  globalThis.fetch=async (url,init)=>{ mails.push(JSON.parse(init.body)); return new Response("{}",{status:200}); };
+  try {
+    await env.DB.prepare("UPDATE scout_listings SET last_seen=?").bind("2026-12-16T04:00:00Z").run();
+    const report=await morningReport({...env,RESEND_API_KEY:"k",NOTIFY_EMAIL:"o@example.invalid"},"https://x.test",new Date("2026-12-16T05:00:00Z"));
+    assert.equal(report.followups,1);
+    assert.match(mails[0].html,/הודעת המשך/);
+  } finally { globalThis.fetch=realFetch; }
+
+  assert.equal((await scoutUpdate(env,"own01",{sent:"followup"},new Date("2026-12-16T10:00:00Z"))).ok,true);
+  assert.equal((await scoutUpdate(env,"own01",{sent:"followup"},new Date("2026-12-20T10:00:00Z"))).status,409,"only one follow-up");
+  assert.equal((await scoutUpdate(env,"own02",{sent:"followup"},new Date("2026-12-20T10:00:00Z"))).status,409,"only one follow-up per phone");
+  await scoutUpdate(env,"own02",{stage:"optout"});
+  assert.equal((await scoutUpdate(env,"own01",{sent:"followup"})).status,409,"opt-out on the same phone blocks everything");
+  const follow=ownerMessage({deal:"sale",owner_name:"דנה",kind:"דירה",city:"גדרה"},{},"רועי","followup",new Date("2026-12-16T10:00:00Z"));
+  assert.match(follow,/לפני כשבועיים/); assert.match(follow,/עד 23\.12/); assert.match(follow,/הסר/);
+});

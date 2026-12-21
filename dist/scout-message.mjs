@@ -1,5 +1,6 @@
 // Messages to private owners (sale / rent). Shared by the Worker and the office page.
-// Placeholders: {שם} {סוכן} {נכס} {ברחוב} {עיר} {מחיר} {טלפונים}
+// Placeholders: {שם} {סוכן} {נכס} {ברחוב} {עיר} {מחיר} {טלפונים} {תאריך} (a week from today, for limited-time offers)
+// sale/rent: the first message. followup_sale/followup_rent: one follow-up with an offer, two weeks or more later.
 import {brandContactLine} from "./brand.mjs";
 
 const nis=value=>new Intl.NumberFormat("he-IL").format(value||0);
@@ -34,16 +35,39 @@ export const defaultTemplates={
 
 {טלפונים}
 מי שלא מעוניין בפניות נוספות מוזמן להשיב "הסר".`,
+  followup_sale:`שלום {שם}, כאן {סוכן} משפע נדל״ן בגדרה 🙂
+פניתי אליך לפני כשבועיים לגבי {נכס} שלך למכירה.
+
+🎁 עד {תאריך} יש לנו הצעה מיוחדת לבעלי נכסים שמצטרפים:
+[כתבו כאן את ההטבה, למשל: צילום מקצועי וסרטון רחפן במתנה + קידום ממומן בפייסבוק על חשבוננו]
+
+אם עדיין לא נמכר, אשמח לשיחה קצרה ולהערכת שווי בלי עלות.
+
+{טלפונים}
+מי שלא מעוניין בפניות נוספות מוזמן להשיב "הסר".`,
+  followup_rent:`שלום {שם}, כאן {סוכן} משפע נדל״ן בגדרה 🙂
+פניתי אליך לפני כשבועיים לגבי {נכס} שלך להשכרה.
+
+🎁 עד {תאריך} יש לנו הצעה מיוחדת לבעלי נכסים:
+[כתבו כאן את ההטבה, למשל: בדיקת שוכרים וחוזה במתנה]
+
+אם עדיין מחפשים שוכר, אשמח לעזור.
+
+{טלפונים}
+מי שלא מעוניין בפניות נוספות מוזמן להשיב "הסר".`,
 };
+export const FOLLOWUP_DAYS=14;
 
 const propertyWord=l=>{
   const kind=(l.kind||"דירה").replace(/\/\s*/g," / ");
   return [kind,l.rooms?`${String(l.rooms).replace(/\.0$/,"")} חד׳`:"",l.city?`ב${l.city}`:""].filter(Boolean).join(" ");
 };
-export function ownerMessage(listing,templates={},agent="רועי") {
-  const template=(templates[listing.deal]||defaultTemplates[listing.deal]||defaultTemplates.sale);
+export function ownerMessage(listing,templates={},agent="רועי",kind="first",now=new Date()) {
+  const key=kind==="followup"?`followup_${listing.deal==="rent"?"rent":"sale"}`:(listing.deal==="rent"?"rent":"sale");
+  const template=templates[key]||defaultTemplates[key];
+  const until=new Intl.DateTimeFormat("he-IL",{day:"numeric",month:"numeric",timeZone:"Asia/Jerusalem"}).format(new Date(now.getTime()+7*86400000));
   const fill={"{שם}":listing.owner_name||"","{סוכן}":agent,"{נכס}":propertyWord(listing),
-    "{ברחוב}":listing.street?` ברחוב ${listing.street}`:"","{עיר}":listing.city||"","{מחיר}":listing.price?`${nis(listing.price)} ₪`:"","{טלפונים}":brandContactLine};
+    "{ברחוב}":listing.street?` ברחוב ${listing.street}`:"","{עיר}":listing.city||"","{מחיר}":listing.price?`${nis(listing.price)} ₪`:"","{טלפונים}":brandContactLine,"{תאריך}":until};
   let text=template;
   for (const [key,value] of Object.entries(fill)) text=text.split(key).join(value);
   return text.replace(/שלום\s+👋/,"שלום 👋").replace(/[ \t]+\n/g,"\n").trim();
