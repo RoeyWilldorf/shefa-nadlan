@@ -50,3 +50,6 @@
 @media (max-width:720px){.scout-card{grid-template-columns:1fr}.scout-top{padding:8px 12px}.scout-main{padding:12px}}
 .scout-main .button:disabled{opacity:.45;cursor:not-allowed}
 .scout-outreach{margin:8px 0;padding:6px 10px;border-radius:8px;background:#f2f6f2;font-weight:600}
+.badge.src{background:#153562;color:#fff}.badge.also{background:#fff;border:1px solid #9fb0c9;color:#153562;text-decoration:none}
+.scout-manual{background:#fff;border:1px solid #e3e0d6;border-radius:14px;padding:10px 14px;margin:10px 0}
+.scout-manual summary{cursor:pointer;font-weight:700;color:#153562}

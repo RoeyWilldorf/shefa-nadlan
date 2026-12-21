@@ -1,5 +1,9 @@
 CREATE TABLE IF NOT EXISTS scout_listings (
   token TEXT PRIMARY KEY NOT NULL,
+  source TEXT NOT NULL DEFAULT 'yad2',
+  url TEXT NOT NULL DEFAULT '',
+  match_key TEXT NOT NULL DEFAULT '',
+  dup_of TEXT,
   deal TEXT NOT NULL,
   ad_type TEXT NOT NULL DEFAULT 'private',
   city TEXT NOT NULL DEFAULT '',
@@ -37,3 +41,6 @@ CREATE TABLE IF NOT EXISTS scout_state (
   key TEXT PRIMARY KEY NOT NULL,
   value TEXT NOT NULL
 );
+
+--> statement-breakpoint
+CREATE INDEX IF NOT EXISTS scout_listings_match ON scout_listings (match_key);

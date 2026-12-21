@@ -20,7 +20,7 @@ import {placeLookup} from "./site-places.mjs";
 import {countView,statsReport} from "./site-stats.mjs";
 import {socialStatus,connectRedirect,connectCallback,updateSocial,publishProperty,autoPublish} from "./site-social.mjs";
 import {townSlugs} from "../dist/listings.mjs";
-import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,SCOUT_DAILY_CRON} from "./site-scout.mjs";
+import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scoutAddManual,SCOUT_DAILY_CRON} from "./site-scout.mjs";
 import {describeFromPhotos} from "./site-describe.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
 
@@ -334,7 +334,8 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       if (path==="/api/office/scout/report"&&method==="POST") return reply(await morningReport(env,url.origin));
       if (path==="/api/office/scout/templates"&&method==="POST") return reply(await scoutSaveTemplates(env,await request.json().catch(()=>({}))));
       if (path==="/api/office/scout/describe"&&method==="POST") return describeFromPhotos(env,await request.json().catch(()=>({})));
-      const one=path.match(/^\/api\/office\/scout\/listings\/([\w-]{4,20})$/);
+      if (path==="/api/office/scout/manual"&&method==="POST") { const result=await scoutAddManual(env,await request.json().catch(()=>({}))); return reply(result,result.status||201); }
+      const one=path.match(/^\/api\/office\/scout\/listings\/([\w-]{4,24})$/);
       if (one&&method==="POST") { const result=await scoutUpdate(env,one[1],await request.json().catch(()=>({}))); return reply(result,result.status||200); }
       return reply({error:"not found"},404);
     }

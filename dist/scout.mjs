@@ -1,5 +1,5 @@
 // Office page /office/scout: private listings from Yad2, photo studio (logo burned in), copy from photos, message templates.
-import {ownerMessage,defaultTemplates,FOLLOWUP_DAYS} from "./scout-message.mjs";
+import {ownerMessage,defaultTemplates,FOLLOWUP_DAYS,listingLink,sourceName,scoutSources} from "./scout-message.mjs";
 import {preparePhoto} from "./photo-enhance.mjs";
 
 const view=document.getElementById("scout-view");
@@ -8,7 +8,6 @@ const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;
 const nis=value=>new Intl.NumberFormat("he-IL").format(value||0);
 const when=iso=>iso?new Intl.DateTimeFormat("he-IL",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Jerusalem"}).format(new Date(iso.endsWith("Z")||iso.includes("+")?iso:iso+"+02:00")):"";
 const waNumber=phone=>{const d=String(phone||"").replace(/\D/g,"");return /^05\d{8}$/.test(d)?"972"+d.slice(1):/^9725\d{8}$/.test(d)?d:"";};
-const adLink=token=>`https://www.yad2.co.il/realestate/item/${encodeURIComponent(token)}`;
 const DAY=86400000;
 const AGENT_KEY="shefa-scout-agent";
 
@@ -23,7 +22,7 @@ const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("
 
 // ---------------- listings ----------------
 let data=null;
-const filters={deal:"all",range:"7",stage:"open",city:"",q:"",drops:false};
+const filters={deal:"all",range:"7",stage:"open",city:"",source:"",q:"",drops:false};
 
 async function loadListings() {
   say("טוען נכסים…");
@@ -48,6 +47,7 @@ function visible() {
   return data.listings.filter(l=>{
     if (filters.deal!=="all"&&l.deal!==filters.deal) return false;
     if (filters.city&&l.city!==filters.city) return false;
+    if (filters.source&&(l.source||"yad2")!==filters.source) return false;
     if (filters.stage==="open"&&["not_relevant","optout","signed"].includes(l.stage)) return false;
     if (filters.stage==="followup") return outreach(l).kind==="followup";
     if (filters.stage!=="open"&&filters.stage!=="all"&&l.stage!==filters.stage) return false;
@@ -71,23 +71,23 @@ function card(l) {
   const o=outreach(l);
   const stages=Object.entries(data.stages).map(([k,v])=>`<option value="${k}" ${k===l.stage?"selected":""}>${esc(v)}</option>`).join("");
   return `<article class="scout-card ${l.gone?"is-gone":""}" id="${esc(l.token)}" data-token="${esc(l.token)}">
-    <a class="scout-photo" href="${adLink(l.token)}" target="_blank" rel="noopener noreferrer">${l.image?`<img src="${esc(l.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"<span>אין תמונה</span>"}</a>
+    <a class="scout-photo" ${listingLink(l)?`href="${esc(listingLink(l))}"`:""} target="_blank" rel="noopener noreferrer">${l.image?`<img src="${esc(l.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">`:"<span>אין תמונה</span>"}</a>
     <div class="scout-body">
-      <p class="scout-badges">${l.deal==="rent"?'<span class="badge rent">להשכרה</span>':'<span class="badge sale">למכירה</span>'}${isNew?'<span class="badge new">חדש</span>':l.baseline?'<span class="badge old">קיים</span>':""}${drop?`<span class="badge drop">📉 ירד מ-${nis(l.prev_price)} ₪</span>`:""}${l.gone?'<span class="badge old">ירד מיד2</span>':""}</p>
+      <p class="scout-badges"><span class="badge src">${esc(sourceName(l))}</span>${also(l)}${l.deal==="rent"?'<span class="badge rent">להשכרה</span>':'<span class="badge sale">למכירה</span>'}${isNew?'<span class="badge new">חדש</span>':l.baseline?'<span class="badge old">קיים</span>':""}${drop?`<span class="badge drop">📉 ירד מ-${nis(l.prev_price)} ₪</span>`:""}${l.gone?'<span class="badge old">ירד מיד2</span>':""}</p>
       <h3>${esc(facts||"נכס")}</h3><p>${esc(place)}</p>
       <p class="scout-price">${l.price?`${nis(l.price)} ₪${l.deal==="rent"?" לחודש":""}`:"מחיר לא צוין"}</p>
       <p class="office-small">${l.owner_name?`בעלים: <b>${esc(l.owner_name)}</b> · `:""}${l.posted_at?`פורסם ${when(l.posted_at)}`:`נמצא ${when(l.first_seen)}`}${l.tags?` · ${esc(l.tags)}`:""}</p>
       ${l.description?`<details><summary>תיאור הבעלים</summary><p class="scout-desc">${esc(l.description)}</p></details>`:""}
       <div class="scout-fields">
         <label class="field"><span>שם הבעלים</span><input name="ownerName" value="${esc(l.owner_name)}" autocomplete="off"></label>
-        <label class="field"><span>טלפון (מהמודעה ביד2)</span><input name="phone" value="${esc(l.phone)}" inputmode="tel" placeholder="05X-XXXXXXX" autocomplete="off"></label>
+        <label class="field"><span>טלפון (מהמודעה)</span><input name="phone" value="${esc(l.phone)}" inputmode="tel" placeholder="05X-XXXXXXX" autocomplete="off"></label>
         <label class="field"><span>סטטוס</span><select name="stage">${stages}</select></label>
         <label class="field wide"><span>הערות</span><input name="notes" value="${esc(l.notes)}" autocomplete="off"></label>
       </div>
       ${o.note?`<p class="scout-outreach">${esc(o.note)}</p>`:""}
       ${o.kind?`<details class="scout-message" ${o.kind==="followup"?"open":""}><summary>${o.kind==="followup"?"🎁 הודעת המשך עם מבצע":"💬 הודעה מוכנה לבעלים"} (${l.deal==="rent"?"השכרה":"מכירה"})</summary><textarea rows="12" name="message">${esc(message(l,o.kind))}</textarea></details>`:""}
       <div class="office-actions">
-        <a class="button outline" href="${adLink(l.token)}" target="_blank" rel="noopener noreferrer">${o.kind==="first"?"1. פתיחת המודעה (לטלפון)":"פתיחת המודעה"}</a>
+        ${listingLink(l)?`<a class="button outline" href="${esc(listingLink(l))}" target="_blank" rel="noopener noreferrer">${o.kind==="first"&&!l.phone?"1. פתיחת המודעה (לטלפון)":"פתיחת המודעה"}</a>`:""}
         ${o.kind?`<button class="button primary" type="button" data-act="wa" data-kind="${o.kind}" ${waNumber(l.phone)?"":"disabled"}>${o.kind==="first"?"2. שליחה ב-WhatsApp":"שליחת הודעת המשך ב-WhatsApp"}</button>
         <button class="button outline" type="button" data-act="copy">העתקת ההודעה</button>`:""}
         ${waNumber(l.phone)?`<a class="button outline" href="tel:${esc(l.phone)}">📞 חיוג</a>`:""}
@@ -95,6 +95,13 @@ function card(l) {
     </div></article>`;
 }
 // What may be sent to this owner now: one first message, then one follow-up FOLLOWUP_DAYS later. Never more.
+// The same flat found on another site (e.g. Yad2 and Madlan): one card, with a link to the other copy.
+function also(l) {
+  return String(l.also||"").split("\n").filter(Boolean).map(line=>{
+    const [source,url]=line.split(" ");
+    return /^https:\/\//.test(url||"")?`<a class="badge also" href="${esc(url)}" target="_blank" rel="noopener noreferrer">גם ב${esc(scoutSources[source]||source)}</a>`:"";
+  }).join("");
+}
 function outreach(l) {
   const first=l.contacted_at||l.phone_contacted_at;
   if (l.stage==="optout"||l.phone_optout) return {kind:null,note:"🚫 בעל הנכס ביקש לא לפנות אליו."};
@@ -118,16 +125,46 @@ function renderListings() {
       <label class="field"><span>עסקה</span><select name="deal">${opt("all","הכל",filters.deal)}${opt("sale","מכירה",filters.deal)}${opt("rent","השכרה",filters.deal)}</select></label>
       <label class="field"><span>תקופה</span><select name="range">${opt("1","חדשים מ-24 שעות",filters.range)}${opt("7","חדשים מ-7 ימים",filters.range)}${opt("30","חדשים מ-30 יום",filters.range)}${opt("all","כל המודעות",filters.range)}</select></label>
       <label class="field"><span>יישוב</span><select name="city">${opt("","כל היישובים",filters.city)}${cities.map(c=>opt(c,c,filters.city)).join("")}</select></label>
+      <label class="field"><span>מקור</span><select name="source">${opt("","כל המקורות",filters.source)}${Object.entries(scoutSources).map(([k,v])=>opt(k,v,filters.source)).join("")}</select></label>
       <label class="field"><span>סטטוס</span><select name="stage">${opt("open","פתוחים לטיפול",filters.stage)}${opt("followup","🎁 מחכים להודעת המשך",filters.stage)}${opt("all","הכל",filters.stage)}${Object.entries(data.stages).map(([k,v])=>opt(k,v,filters.stage)).join("")}</select></label>
       <label class="field"><span>חיפוש</span><input name="q" value="${esc(filters.q)}" placeholder="רחוב, שכונה, שם…"></label>
       <label class="office-check"><input type="checkbox" name="drops" ${filters.drops?"checked":""}> רק ירידות מחיר</label>
       <label class="field"><span>שם השולח בהודעה</span><input name="agent" value="${esc(localStorage.getItem(AGENT_KEY)||"רועי")}"></label>
     </form>
-    <p class="office-small">${list.length} נכסים מוצגים. טלפון הבעלים מוסתר ביד2 עד לחיצה, לכן: פותחים את המודעה, מעתיקים את הטלפון לשדה, ולוחצים WhatsApp. ההודעה נפתחת מוכנה לשליחה ממכשיר המשרד. המערכת לא שולחת לבעלים כלום בעצמה.</p>
+    ${manualForm()}
+    <p class="office-small">${list.length} נכסים מוצגים, מיד2 וממדלן (נכס שמופיע בשניהם מוצג פעם אחת). טלפון הבעלים מוסתר באתרים עד לחיצה, לכן: פותחים את המודעה, מעתיקים את הטלפון לשדה, ולוחצים WhatsApp. ההודעה נפתחת מוכנה לשליחה ממכשיר המשרד. המערכת לא שולחת לבעלים כלום בעצמה.</p>
     <div class="scout-list">${list.map(card).join("")||'<p class="scout-empty">אין נכסים שמתאימים לסינון. נסו ״כל המודעות״.</p>'}</div>`;
   const target=decodeURIComponent(location.hash.slice(1));
   if (target&&!["listings","studio","writer","messages"].includes(target)) document.getElementById(target)?.scrollIntoView({block:"start"});
 }
+
+function manualForm() {
+  return `<details class="scout-manual"><summary>➕ הוספת נכס פרטי מפייסבוק או ממקור אחר</summary>
+    <p class="office-small">פייסבוק לא מאפשר סריקה אוטומטית של קבוצות ו-Marketplace. מצאתם בעלים פרטי בקבוצה? מוסיפים כאן ומקבלים את אותה הודעה מוכנה ואת אותו מעקב.</p>
+    <form class="scout-fields" data-manual>
+      <label class="field"><span>מקור</span><select name="source"><option value="facebook">פייסבוק</option><option value="other">אחר</option></select></label>
+      <label class="field"><span>עסקה</span><select name="deal"><option value="sale">מכירה</option><option value="rent">השכרה</option></select></label>
+      <label class="field"><span>יישוב *</span><input name="city" required value="גדרה"></label>
+      <label class="field"><span>רחוב</span><input name="street"></label>
+      <label class="field"><span>סוג נכס</span><input name="kind" placeholder="דירה"></label>
+      <label class="field"><span>חדרים</span><input name="rooms" inputmode="decimal"></label>
+      <label class="field"><span>מחיר (₪)</span><input name="price" inputmode="numeric"></label>
+      <label class="field"><span>שם הבעלים</span><input name="ownerName"></label>
+      <label class="field"><span>טלפון</span><input name="phone" inputmode="tel"></label>
+      <label class="field wide"><span>קישור לפוסט</span><input name="url" type="url" placeholder="https://www.facebook.com/…"></label>
+      <div class="office-actions"><button class="button primary" type="submit">הוספה לרשימה</button></div>
+    </form></details>`;
+}
+view.addEventListener("submit",async event=>{
+  const form=event.target.closest("[data-manual]");
+  if (!form) return;
+  event.preventDefault();
+  try {
+    const result=await api("/api/office/scout/manual",Object.fromEntries(new FormData(form)));
+    await loadListings(); filters.range="all"; filters.stage="all"; filters.source=""; renderListings();
+    document.getElementById(result.token)?.scrollIntoView({block:"start"}); say("הנכס נוסף ✓");
+  } catch(error) { say(error.message,true); }
+});
 
 async function saveListing(article,patch) {
   const token=article.dataset.token;
@@ -145,7 +182,7 @@ view.addEventListener("change",async event=>{
     renderListings(); return;
   }
   const article=el.closest(".scout-card");
-  if (!article||!["ownerName","phone","stage","notes"].includes(el.name)) return;
+  if (!article||el.closest("[data-manual]")||!["ownerName","phone","stage","notes"].includes(el.name)) return;
   const l=await saveListing(article,{[el.name]:el.value});
   if (el.name!=="notes") rerender(article,l);
 });
