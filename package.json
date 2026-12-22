@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
+    "mediabunny": "1.66.8",
     "wrangler": "^4.166.0"
   }
 }
