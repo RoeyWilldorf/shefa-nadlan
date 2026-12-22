@@ -1,5 +1,5 @@
 import {propertyStates,leadStates,intents,channels,featureNames,supportedTypes,matchProperty} from "./office-model.mjs";
-import {preparePhoto} from "./photo-enhance.mjs";
+import {preparePhoto} from "./photo-enhance.mjs?v=2";
 import {bindBrandStudio} from "./brand-studio.mjs";
 import {withBrandContacts} from "./brand.mjs";
 import {mountProspects} from "./prospect-office.mjs";

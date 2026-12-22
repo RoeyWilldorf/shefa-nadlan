@@ -1,6 +1,6 @@
 // Office page /office/scout: private listings from Yad2, photo studio (logo burned in), copy from photos, message templates.
 import {ownerMessage,defaultTemplates,FOLLOWUP_DAYS,listingLink,sourceName,scoutSources} from "./scout-message.mjs";
-import {preparePhoto} from "./photo-enhance.mjs";
+import {preparePhoto} from "./photo-enhance.mjs?v=2";
 
 const view=document.getElementById("scout-view");
 const status=document.getElementById("scout-status");
