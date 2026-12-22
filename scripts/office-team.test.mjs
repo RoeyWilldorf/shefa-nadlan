@@ -51,8 +51,9 @@ test("outreach: one draft per person, nothing leaves before approval, and a reje
     assert.equal(sent.length,0);
     const [w]=(await o.team()).waiting;
     assert.equal(w.kind,"client");assert.equal(w.system_sends,true);
-    const both=await Promise.all([o.act(w.id,{action:"approve",text:"שורה\nשנייה"}),o.act(w.id,{action:"approve"})]);
-    assert.deepEqual(both.map(r=>r.status).sort(),[200,409]);
+    // Any of the clicks may arrive first; exactly one may send.
+    const clicks=await Promise.all(Array.from({length:8},()=>o.act(w.id,{action:"approve",text:"שורה\nשנייה"})));
+    assert.deepEqual(clicks.map(r=>r.status).sort(),[200,...Array(7).fill(409)]);
     assert.equal(sent.length,1);
     assert.equal(sent[0].body.type,"template");assert.equal(sent[0].body.to,"972541234567");
     assert.equal(sent[0].body.template.components[0].parameters[1].text,"שורה שנייה");
