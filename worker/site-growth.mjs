@@ -94,7 +94,7 @@ export function publicHeaders(response,path,env) {
 }
 
 // ---------- AI marketing copy ----------
-export const MODELS=["@cf/google/gemma-3-12b-it","@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
+export const MODELS=["@cf/google/gemma-4-26b-a4b-it","@cf/google/gemma-3-12b-it","@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
 export const channelGuide={
   site:"תיאור לדף הנכס באתר, מותאם לגוגל (SEO): 120-170 מילים, משפט פתיחה עם סוג הנכס והיישוב, פסקאות קצרות, בלי אימוג׳ים.",
   facebook:"פוסט לפייסבוק: 70-120 מילים, פתיח שתופס את העין, 2-4 אימוג׳ים במידה, רשימת יתרונות קצרה, קריאה לפעולה, ו-3 עד 5 האשטאגים בעברית בסוף.",
@@ -148,8 +148,8 @@ ${facts(p)}`;
   let lastError;
   for (const model of MODELS) {
     try {
-      const result=await env.AI.run(model,{messages:[{role:"system",content:system},{role:"user",content:user}],max_tokens:900,temperature:0.7});
-      const copy=parseCopy(result?.response??result?.result?.response);
+      const result=await env.AI.run(model,{messages:[{role:"system",content:system},{role:"user",content:user}],max_tokens:1800,temperature:0.7});
+      const copy=parseCopy(result?.choices?.[0]?.message?.content??result?.response??result?.result?.response);
       if (copy.title&&copy.body.length>15) {
         const live=["active","negotiation"].includes(p.status);
         const link=live&&origin?`${origin}/listing/${p.id}?utm_source=${channel}&utm_medium=organic&utm_campaign=ai`:"";

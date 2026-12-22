@@ -9,11 +9,12 @@
     "dev": "node scripts/preview.mjs",
     "start": "node scripts/serve-render.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node --test scripts/office.test.mjs scripts/site-auth.test.mjs scripts/market.test.mjs scripts/seo.test.mjs scripts/cron.test.mjs scripts/map-alerts.test.mjs scripts/scout.test.mjs",
+    "test": "node --test scripts/office.test.mjs scripts/site-auth.test.mjs scripts/market.test.mjs scripts/seo.test.mjs scripts/cron.test.mjs scripts/map-alerts.test.mjs scripts/scout.test.mjs scripts/office-chat.test.mjs",
     "deploy": "wrangler deploy",
     "dev:cloudflare": "wrangler dev"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@pdf-lib/fontkit": "1.1.1",
     "bidi-js": "1.0.3",
     "pdf-lib": "1.17.1"

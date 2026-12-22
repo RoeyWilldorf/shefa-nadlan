@@ -22,6 +22,7 @@ import {socialStatus,connectRedirect,connectCallback,updateSocial,publishPropert
 import {townSlugs} from "../dist/listings.mjs";
 import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scoutAddManual,SCOUT_DAILY_CRON} from "./site-scout.mjs";
 import {describeFromPhotos} from "./site-describe.mjs";
+import {officeChat,chatPage} from "./office-chat.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
 
 const SESSION_COOKIE="shefa_session";
@@ -300,7 +301,8 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     const socialPost=path.match(/^\/api\/office\/properties\/([0-9a-f-]{36})\/social-post$/i);
     if (socialPost&&method==="POST") {
       if (!owner||!sameOrigin(request)) return forbidden();
-      const result=await publishProperty(env,socialPost[1],()=>inner(`/api/office/properties/${socialPost[1]}`),url.origin,{force:true});
+      const {text:own}=await request.json().catch(()=>({}))||{};
+      const result=await publishProperty(env,socialPost[1],()=>inner(`/api/office/properties/${socialPost[1]}`),url.origin,{force:true,text:typeof own==="string"?own.trim().slice(0,1900):""});
       return new Response(JSON.stringify(result),{status:result.skipped==="not_connected"?409:200,headers:{"Content-Type":"application/json; charset=utf-8"}});
     }
     if (path==="/api/office/site-stats"&&method==="GET") {
@@ -318,6 +320,16 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       const type=upstream.headers.get("content-type")||"";
       if (!upstream.ok||!type.startsWith("image/")) return new Response("image not available",{status:502});
       return new Response(upstream.body,{headers:{"Content-Type":type,"Cache-Control":"no-store"}});
+    }
+    // "המשרד בצ'אט": one conversation over everything in the office.
+    if ((path==="/office/chat"||path==="/office/chat/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login");
+      return new Response(method==="HEAD"?null:chatPage(),{headers:htmlHeaders});
+    }
+    if (path==="/api/office/chat"||path.startsWith("/api/office/chat/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      if (!env.DB) return new Response(JSON.stringify({error:"מסד הנתונים לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
+      return officeChat(request,env,ctx,path);
     }
     // "שפע סורק": private listings from Yad2, ready owner messages, photo studio and copy from photos.
     if ((path==="/office/scout"||path==="/office/scout/")&&(method==="GET"||method==="HEAD")) {

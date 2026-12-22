@@ -29,6 +29,10 @@ binding = "AI"
 # GOOGLE_SITE_VERIFICATION - the "content" value from Google Search Console's HTML-tag method
 # CF_ANALYTICS_TOKEN       - the token from Cloudflare Web Analytics
 # SITE_INDEXING = "off"    - hides the site from Google
+# ANTHROPIC_MODEL          - the Claude model of the office chat (default: claude-opus-5-6)
+# CHAT_DAILY_LIMIT         - messages per 24 hours in the office chat (default: 200)
+# ANTHROPIC_API_KEY is a Secret (set in the Cloudflare dashboard), never here. Without it the office
+# chat answers with the free Workers AI model.
 # RESEND_API_KEY is a Secret (set in the Cloudflare dashboard), never here.
 [vars]
 NOTIFY_EMAIL = "roivil13@gmail.com"
