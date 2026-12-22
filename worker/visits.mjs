@@ -21,7 +21,7 @@ function visitFeeLabel(fee,deal) {
   const value=visitNumber.format(fee.amount);
   return (fee.mode==="fixed"?value+" ₪":value+"% "+(deal==="rent"?"מדמי השכירות החודשיים המוסכמים":"ממחיר העסקה המוסכם"))+" · "+visitVat(fee.vat);
 }
-function visitValidId(value) {
+export function visitValidId(value) {
   if (!/^[0-9]{9}$/.test(value)||value==="000000000") return false;
   return [...value].reduce((sum,char,i)=>{const n=Number(char)*(i%2+1);return sum+(n>9?n-9:n);},0)%10===0;
 }
@@ -269,5 +269,14 @@ export function makeVisits({assets,first,rows,statements,clean,numeric,fail,json
     return new Response(html,{headers:{...privateHeaders,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer",
       "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
   }
-  return {keyValid,settings,saveSettings,options,quote,sign,officeVisit,propose,amendment,copy,seal,unseal};
+  // Properties covered by the signed visit forms of one contact.
+  async function signedProperties(env,contact) {
+    if (!keyValid(env)) return [];
+    const forms=await rows(env.DB,`SELECT f.* FROM office_visit_forms f JOIN office_leads l ON l.id=f.lead_id
+      WHERE l.contact_id=? AND f.status='signed' ORDER BY f.version DESC LIMIT 10`,contact);
+    const found=[];
+    for (const form of forms) found.push(...(await unseal(env,formScope(form),form.body)).terms.properties.map(p=>p.id));
+    return found;
+  }
+  return {feeInput,personName,signedProperties,keyValid,settings,saveSettings,options,quote,sign,officeVisit,propose,amendment,copy,seal,unseal};
 }

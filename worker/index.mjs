@@ -7,6 +7,7 @@ import {brandContacts,withBrandContacts} from "../dist/brand.mjs";
 import {makeProspects} from "./prospects.mjs";
 import {makeOfficeOperations,leadRoutingBatch} from "./office-operations.mjs";
 import {ownerDrafts} from "./owner-drafts.mjs";
+import {makeSigning} from "./signing.mjs";
 import {officeSnapshot} from "./office-backup.mjs";
 
 const knownDemo = new Set(["gedera-01","gedera-02","yavne-01","bnei-ayish-01","mazkeret-01","kiryat-ekron-01"]);
@@ -586,6 +587,7 @@ export function makeWorker(assets) {
   const prospects=makeProspects({first,rows,statements,clean,numeric,fail,json,now,uid,phoneNumber,dateOrNull,audit});
   const operations=makeOfficeOperations({first,rows,statements,fail,json,clean,numeric,now,uid,revision,optionalId,audit});
   const drafts=ownerDrafts({assets,first,rows,statements,fail,json,clean,now,dateOrNull,visits,privateHeaders,escaped});
+  const signing=makeSigning({assets,visits,first,rows,statements,fail,json,clean,now,uid,idPattern,phoneNumber,dateOrNull,leadInsert,audit,privateHeaders,escaped});
   return {async fetch(request,env) {
     const url=new URL(request.url);
     const path=url.pathname;
@@ -620,6 +622,12 @@ export function makeWorker(assets) {
         if (idPattern.test(id)&&path===`/visit/copy/${id}`&&method==="GET") return await visits.copy(env,visitor,isOfficeActor(request,env),id,url.searchParams.get("format"));
         fail(404,"הפעולה לא נמצאה.");
       }
+      // Documents signed from a private link that the office sent.
+      if (path.startsWith("/sign/")||path.startsWith("/api/sign/")) {
+        if (/^\/sign\/[\w-]{43}$/.test(path)&&["GET","HEAD"].includes(method)) return serveAsset(assets["/sign.html"],method);
+        if (method==="POST") trustedOrigin(request);
+        return await signing.open(request,env,path,method,method==="POST"?await payload(request):null,url.searchParams.get("format"));
+      }
       if (path==="/api/inquiries"&&method==="POST") {
         trustedOrigin(request);
         if (!request.headers.get("oai-authenticated-user-id")) fail(403,"יש להתחבר לפני שליחת פנייה בגרסה הפרטית.");
@@ -633,13 +641,19 @@ export function makeWorker(assets) {
         const id=path.split("/").at(-1);
         if (idPattern.test(id)) return await listingPage(env,id,url,assets);
       }
-      if (path==="/office"||path==="/office/"||path==="/office.html"||path.startsWith("/api/office/")) {
+      if (path==="/office"||path==="/office/"||path==="/office.html"||path==="/office/sign"||path.startsWith("/api/office/")) {
         const actor=officeActor(request,env);
         if (path==="/office"||path==="/office/"||path==="/office.html") {
           if (method!=="GET"&&method!=="HEAD") fail(405,"פעולה לא נתמכת.");
           return serveAsset(assets["/office.html"],method);
         }
+        if (path==="/office/sign") {
+          if (method!=="GET"&&method!=="HEAD") fail(405,"פעולה לא נתמכת.");
+          return serveAsset(assets["/sign-office.html"],method);
+        }
         if (method!=="GET") trustedOrigin(request);
+        if (path==="/api/office/signing"||path.startsWith("/api/office/signing/"))
+          return await signing.office(env,actor,path.slice("/api/office/signing".length),method,method==="GET"?null:await payload(request),url.searchParams.get("format"));
         if (path==="/api/office/prospects/report"&&method==="GET") return await prospects.report(env.DB);
         const draftPdf=path.match(/^\/api\/office\/owner-drafts\/([1-9]\d{0,14})\/(order|exclusive|marketing)$/);
         if(draftPdf&&method==="GET") return await drafts.document(env,Number(draftPdf[1]),draftPdf[2],url.searchParams.get("format"));

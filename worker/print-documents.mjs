@@ -1,4 +1,4 @@
-import {PDFDocument,PDFHexString,PDFName,PDFOperator,rgb} from "pdf-lib";
+import {LineCapStyle,PDFDocument,PDFHexString,PDFName,PDFOperator,rgb} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import bidiFactory from "bidi-js";
 
@@ -39,7 +39,12 @@ function wrap(value,measure) {
   }
   return lines;
 }
-export async function renderBrokeragePdf({title,reference,createdAt,draft,sections},assets) {
+export const strokePath=strokes=>strokes.map(points=>{
+  let path="";
+  for(let i=0;i<points.length;i+=2) path+=(i?"L":"M")+points[i]+" "+points[i+1]+" ";
+  return points.length===2?path+"l0.1 0":path.trim();
+}).join(" ");
+export async function renderBrokeragePdf({title,reference,createdAt,draft,draftNote="חתימה דיגיטלית אינה פעילה במסמך זה",sections,signature},assets) {
   const pdf=await PDFDocument.create();
   const context=pdf.context;
   const object=value=>context.obj(value);
@@ -104,7 +109,7 @@ export async function renderBrokeragePdf({title,reference,createdAt,draft,sectio
   newPage();
   text(title,18,navy,"H1");
   text("שפע נדל״ן · אסמכתה "+reference);
-  if(draft) text("טיוטה לבדיקה. חתימה דיגיטלית אינה פעילה במסמך זה.");
+  if(draft) text("טיוטה לבדיקה. "+draftNote+".");
   text((draft?"הופקה ":"נחתם ")+signedDate.format(new Date(createdAt)));
   y-=12;
   for(const section of sections){
@@ -113,19 +118,30 @@ export async function renderBrokeragePdf({title,reference,createdAt,draft,sectio
     for(const line of section.lines.filter(Boolean)) text(line);
     y-=9;
   }
+  if(signature?.strokes?.length){
+    // Hand-drawn signature: vector strokes on a 600x200 canvas.
+    if(y<150) newPage();
+    const scale=.36;
+    page.pushOperators(PDFOperator.of("BMC",[mark("Artifact")]));
+    page.drawSvgPath(strokePath(signature.strokes),{x:width-margin-600*scale,y:y+6,scale,borderColor:navy,borderWidth:3.2,borderLineCap:LineCapStyle.Round});
+    page.drawLine({start:{x:width-margin-600*scale,y:y-200*scale},end:{x:width-margin,y:y-200*scale},color:gray,thickness:.6});
+    page.pushOperators(PDFOperator.of("EMC",[]));
+    y-=200*scale+16;
+    text("חתימת "+signature.name);
+  }
   const pages=pdf.getPages();
   root.set(mark("ParentTreeNextKey"),object(pageNumber));
   pages.forEach((current,index)=>{
-    if(draft) draw(current,"טיוטה לבדיקה · חתימה דיגיטלית אינה פעילה במסמך זה",48,9,gray);
+    if(draft) draw(current,"טיוטה לבדיקה · "+draftNote,48,9,gray);
     draw(current,`עמוד ${index+1} מתוך ${pages.length}`,32,9,gray);
   });
   return pdf.save();
 }
 const nameLine=person=>"שם מלא "+(person.name??(person.firstName+" "+person.lastName));
-const contactLines=person=>[nameLine(person),person.identity?"מספר זהות "+person.identity:"",person.address?"כתובת "+person.address:"",
+export const contactLines=person=>[nameLine(person),person.identity?"מספר זהות "+person.identity:"",person.address?"כתובת "+person.address:"",
   person.phone?"טלפון "+person.phone:"",person.email?"דוא״ל "+person.email:""];
-const priceLine=property=>"מחיר מבוקש "+priceFormat.format(property.price)+" ₪"+(property.deal==="rent"?" לחודש":"");
-function feeLine(property){
+export const priceLine=property=>"מחיר מבוקש "+priceFormat.format(property.price)+" ₪"+(property.deal==="rent"?" לחודש":"");
+export function feeLine(property){
   const fee=property.fee;
   const amount=fee.amount===0?"ללא דמי תיווך":
     fee.mode==="fixed"?priceFormat.format(fee.amount)+" ₪":

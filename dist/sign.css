@@ -1,0 +1,42 @@
+/* /sign/<link> - client signing page, and /office/sign - office signing screen */
+.sign-page .visit-main{max-width:760px}
+.sign-doc h2{font-size:1.12rem;margin:1.1rem 0 .3rem}
+.sign-doc h2:first-child{margin-top:0}
+.sign-doc p{line-height:1.65;overflow-wrap:anywhere}
+.sign-trial{background:#fff3d6;border:1px solid #edcf85;border-radius:.65rem;padding:.7rem 1rem;font-weight:700}
+.sign-pad{position:relative;border:2px dashed #7f93b0;border-radius:.8rem;background:#fff;aspect-ratio:3/1;margin-block:.4rem}
+.sign-pad canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;border-radius:.8rem}
+.sign-pad span{position:absolute;inset:0;display:grid;place-items:center;color:#5d6f66;pointer-events:none}
+.sign-pad.has-ink span{display:none}
+.sign-pad.has-ink{border-style:solid}
+.sign-typed{margin-block:.4rem .8rem}
+.sign-typed summary{cursor:pointer;min-height:40px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.sign-page .visit-actions .button.primary{min-height:52px;font-size:1rem}
+.sign-page input[readonly]{background:#f1f3ef}
+
+.sign-office h2{font-size:1.2rem;margin:0 0 8px}
+.sign-box{background:#fff;border:1px solid #e3e0d6;border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.sign-box.warn{background:#fff8e8;border-color:#edcf85}
+.sign-box ol{margin:6px 0;padding-inline-start:20px}
+.sign-box li{margin:6px 0}
+.sign-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.sign-kinds button{display:grid;gap:2px;min-height:78px;padding:12px;border:1.5px solid #c9d3df;border-radius:14px;background:#fff;color:#153562;font:inherit;font-weight:800;text-align:start;cursor:pointer}
+.sign-kinds button small{font-weight:400;color:#53645a}
+.sign-kinds button[aria-pressed=true]{background:#153562;color:#fff}
+.sign-kinds button[aria-pressed=true] small{color:#dfe7f3}
+.sign-prop{border:1px solid #e3e0d6;border-radius:12px;padding:10px 12px;margin:8px 0;background:#fbfbf8}
+.sign-prop header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.sign-office fieldset{border:1px solid #e3e0d6;border-radius:12px;padding:10px 12px;margin:12px 0}
+.sign-office legend{font-weight:700;padding-inline:6px}
+.sign-check{display:flex;gap:8px;align-items:flex-start;padding:6px 0;min-height:36px}
+.sign-check input{width:20px;height:20px;flex:none;accent-color:#153562}
+.sign-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;border-top:1px solid #eceae1;padding:12px 0}
+.sign-row:first-of-type{border-top:0}
+.sign-row p{margin:2px 0}
+.sign-row .office-actions{margin:0}
+.sign-office textarea{min-height:190px}
+.sign-badge{display:inline-block;padding:2px 10px;border-radius:999px;font-size:.8rem;font-weight:700;background:#eef1ee}
+.sign-badge.signed{background:#2e7d32;color:#fff}.sign-badge.opened{background:#e4ebf7;color:#153562}.sign-badge.trial{background:#fff3d6;color:#6b4e00}
+.sign-key{display:block;direction:ltr;text-align:left;overflow-wrap:anywhere;background:#f4f4ef;padding:8px 10px;border-radius:8px;font-family:monospace}
+.sign-page bdi,.sign-office bdi{white-space:nowrap}
+.sign-office .office-brand small{color:#53645a}
