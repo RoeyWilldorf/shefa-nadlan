@@ -10,6 +10,8 @@ import {withBrandContacts} from "../dist/brand.mjs";
 import {writeCopy} from "./site-growth.mjs";
 
 const SCOPES="pages_show_list,pages_read_engagement,pages_manage_posts,business_management,instagram_basic,instagram_content_publish";
+// Asked for only when the reply worker is connected, so that publishing keeps working without them.
+const MESSAGE_SCOPES=",pages_messaging,pages_manage_metadata,pages_manage_engagement,pages_read_user_content";
 const version=env=>env.META_GRAPH_VERSION||"v23.0";
 const graph=env=>`https://graph.facebook.com/${version(env)}`;
 const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
@@ -21,7 +23,7 @@ async function call(url,init) {
   if (!response.ok||data.error) throw Error(data.error?.message||`Meta ${response.status}`);
   return data;
 }
-async function saved(env) {
+export async function saved(env) {
   return env.DB.prepare("SELECT * FROM site_social WHERE id='meta'").first();
 }
 
@@ -33,8 +35,8 @@ export async function socialStatus(env) {
     selected:row?.page_id||"",auto:Boolean(row?.auto),posts};
 }
 
-export function connectRedirect(env,origin,state) {
-  const params=new URLSearchParams({client_id:env.FB_APP_ID,redirect_uri:`${origin}/office/social/callback`,state,scope:SCOPES,response_type:"code"});
+export function connectRedirect(env,origin,state,{messages=false}={}) {
+  const params=new URLSearchParams({client_id:env.FB_APP_ID,redirect_uri:`${origin}/office/social/callback`,state,scope:SCOPES+(messages?MESSAGE_SCOPES:""),response_type:"code"});
   return `https://www.facebook.com/${version(env)}/dialog/oauth?${params}`;
 }
 
