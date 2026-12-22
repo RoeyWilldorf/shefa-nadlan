@@ -1,0 +1,21 @@
+/* /office/photos - a folder of branded photos per property */
+.folder-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px;margin:16px 0;padding:0;list-style:none}
+.folder-card{display:block;height:100%;background:#fff;border:1px solid #e3e0d6;border-radius:16px;overflow:hidden;color:inherit;text-decoration:none}
+.folder-card:hover,.folder-card:focus-visible{border-color:#153562}
+.folder-cover{display:grid;place-items:center;aspect-ratio:4/3;background:#eef1ee;font-size:2.4rem}
+.folder-cover img{width:100%;height:100%;object-fit:cover;display:block}
+.folder-card strong,.folder-card small{display:block;padding:0 12px;overflow-wrap:anywhere}
+.folder-card strong{padding-top:10px;color:#153562}
+.folder-card small{padding-bottom:12px;color:#53645a}
+.folder-new{background:#fff;border:1px solid #e3e0d6;border-radius:14px;padding:12px 16px}
+.folder-new .button{min-height:42px}
+.photo-pick{position:relative}
+.photo-pick>label{position:absolute;top:8px;inset-inline-start:8px;display:grid;place-items:center;width:40px;height:40px;border-radius:10px;background:#fffffff0;cursor:pointer}
+.photo-pick input{width:22px;height:22px;accent-color:#153562}
+.photo-pick a{display:block}
+.photo-pick .on-site{position:absolute;top:8px;inset-inline-end:8px;padding:2px 10px;border-radius:999px;background:#2e7d32;color:#fff;font-size:.8rem;font-weight:700}
+.photo-bar{position:sticky;bottom:0;z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 0;background:#faf9f5;border-top:1px solid #e3e0d6}
+.photo-progress{width:100%;height:10px;accent-color:#153562}
+.scout-main .button.danger{color:#b3261e;border-color:#b3261e}
+.photo-failed{padding:10px 14px;border-radius:12px;background:#fdecea}
+.scout-top .office-brand small{color:#53645a}

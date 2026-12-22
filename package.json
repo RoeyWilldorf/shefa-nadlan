@@ -9,7 +9,7 @@
     "dev": "node scripts/preview.mjs",
     "start": "node scripts/serve-render.mjs",
     "build": "node scripts/build.mjs",
-    "test": "node --test scripts/office.test.mjs scripts/site-auth.test.mjs scripts/market.test.mjs scripts/seo.test.mjs scripts/cron.test.mjs scripts/map-alerts.test.mjs scripts/scout.test.mjs scripts/office-chat.test.mjs scripts/signing.test.mjs",
+    "test": "node --test scripts/office.test.mjs scripts/site-auth.test.mjs scripts/market.test.mjs scripts/seo.test.mjs scripts/cron.test.mjs scripts/map-alerts.test.mjs scripts/scout.test.mjs scripts/office-chat.test.mjs scripts/office-team.test.mjs scripts/photo-folders.test.mjs scripts/signing.test.mjs",
     "deploy": "wrangler deploy",
     "dev:cloudflare": "wrangler dev"
   },
@@ -21,6 +21,7 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
+    "mediabunny": "1.66.8",
     "wrangler": "^4.166.0"
   }
 }

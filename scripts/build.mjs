@@ -23,7 +23,13 @@ export async function collectAssets(dir=dist,prefix="") {
       result["/"+key]=type.includes("charset")||type.endsWith("svg+xml")?{mime:type,text:data.toString("utf8")}:{mime:type,base64:data.toString("base64")};
     }
   }
+  if (!prefix) result["/mp4.mjs"]={mime:mime[".mjs"],text:await mp4Library()};
   return result;
+}
+async function mp4Library() {
+  const {outputFiles}=await build({entryPoints:[fileURLToPath(new URL("scripts/mp4-browser.mjs",root))],
+    format:"esm",bundle:true,platform:"browser",target:"es2022",minify:true,write:false});
+  return outputFiles[0].text;
 }
 if (import.meta.url===new URL(process.argv[1],`file://${process.cwd()}/`).href) {
   const assets=await collectAssets();

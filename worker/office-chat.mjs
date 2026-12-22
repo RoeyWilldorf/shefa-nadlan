@@ -28,6 +28,8 @@ export const SYSTEM=`אתה מנהל המשרד הדיגיטלי של "שפע נ
 - השתמש במזהים (property_id, client_id, listing_token) רק בכלים. אל תציג אותם למשתמש.
 - מספרי טלפון ומיילים מוסתרים ממך בכוונה. המערכת מוסיפה אותם לכפתורים לבד, אז אין צורך לבקש אותם ללקוח קיים.
 
+הצוות: מתחתיך עובדים שפועלים ברקע: עובד פניות, עובד מענה, עובד שיווק וסורק נכסים. מצבם, מה שמחכה לאישור ושיחות שדורשות אדם נמצאים ב-team_status. מאשרים ומשנים הגדרות במסך [הצוות](/office/team), לא מכאן.
+
 פעולות:
 - אתה לא שומר, שולח או מפרסם בעצמך. כלי propose_*, draft_message, save_marketing_copy, publish_social, create_design ו-create_video מציגים כרטיס, והמשתמש מאשר בלחיצה. אל תאמר שמשהו נשמר או נשלח. אמור שהכרטיס מוכן לאישור.
 - אל תחזור בטקסט על מה שכבר כתוב בכרטיס. משפט אחד מספיק.
@@ -114,6 +116,24 @@ async function askWorkersAi(env,chat,onText) {
       for (const b of content) if (b.type==="text") onText(b.text);
       return {content,stop:content.some(b=>b.type==="tool_use")?"tool_use":"end_turn"};
     } catch(error) { console.error("chat_free_model_failed",model,error?.message); }
+  }
+  return null;
+}
+
+// One plain answer without tools, for the workers of the team page. null when no model is available.
+export async function plainAnswer(env,{system,messages}) {
+  if (claudeReady(env)) try {
+    const model=env.ANTHROPIC_MODEL||CLAUDE_MODEL, client=new Anthropic({apiKey:env.ANTHROPIC_API_KEY,maxRetries:1,timeout:18000});
+    const answer=await client.beta.messages.create({model,max_tokens:4000,system,messages,output_config:{effort:"low"},cache_control:{type:"ephemeral"},
+      ...(/haiku/.test(model)?{}:{fallbacks:"default",betas:["server-side-fallback-2026-07-01"]})});
+    const said=answer.stop_reason==="end_turn"?answer.content.filter(b=>b.type==="text").map(b=>b.text).join("\n").trim():"";
+    if (said) return said;
+  } catch(error) { console.error("plain_claude_failed",error?.status,error?.message); }
+  if (env.AI) for (const model of FREE_MODELS) {
+    try {
+      const said=fromWorkersAi(await env.AI.run(model,{messages:[{role:"system",content:system},...messages],max_tokens:2500,temperature:0.3})).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+      if (said) return said;
+    } catch(error) { console.error("plain_free_failed",model,error?.message); }
   }
   return null;
 }
@@ -316,10 +336,10 @@ const ROLES=[
 export function chatPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#153562"><title>המשרד בצ׳אט | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp"><link rel="apple-touch-icon" href="/media/shefa-round.webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/chat.css?v=1"><script type="module" src="/chat.mjs?v=1"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/chat.css?v=2"><script type="module" src="/chat.mjs?v=2"></script></head>
 <body class="chat-app"><a class="skip" href="#chat-text">דילוג לכתיבת הודעה</a>
 <header class="chat-top"><a class="chat-brand" href="/office"><img src="/media/shefa-round.webp" width="38" height="38" alt=""><span><strong>המשרד בצ׳אט</strong><small id="chat-engine">שפע נדל״ן</small></span></a>
-<div class="chat-tools"><button type="button" id="chat-history-open" aria-expanded="false" aria-controls="chat-history">שיחות</button><button type="button" id="chat-new">שיחה חדשה</button></div></header>
+<div class="chat-tools"><a href="/office/team">הצוות</a><button type="button" id="chat-history-open" aria-expanded="false" aria-controls="chat-history">שיחות</button><button type="button" id="chat-new">שיחה חדשה</button></div></header>
 <aside id="chat-history" class="chat-history" aria-label="שיחות קודמות" hidden></aside>
 <main id="chat-main" class="chat-main"><section id="chat-welcome" class="chat-welcome"><h1>מה עושים עכשיו?</h1><p>כתבו חופשי, או בחרו תפקיד והשלימו את המשפט.</p>
 <div class="chat-roles">${ROLES.map(([icon,name,start])=>`<button type="button" data-start="${start.replace(/"/g,"&quot;")}"><span aria-hidden="true">${icon}</span>${name}</button>`).join("")}</div></section>

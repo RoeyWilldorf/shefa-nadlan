@@ -68,8 +68,50 @@ async function loadImage(source) {
   return image;
 }
 
-// Returns a JPEG Blob: enhanced (optional), resized and branded (optional).
-export async function preparePhoto(file,{enhance=true,brand=true,corner="bottom-right",scale=.13,maxSide=MAX_SIDE}={}) {
+// Brightens dark areas (a room next to a bright window) without touching the bright ones.
+// The gain follows a coarse, smoothed brightness map, so edges and textures keep their contrast.
+export function liftShadows(data,width,height,strength=.45) {
+  const step=Math.max(4,Math.round(Math.max(width,height)/64));
+  const cols=Math.ceil(width/step), rows=Math.ceil(height/step);
+  let map=new Float32Array(cols*rows);
+  for (let cy=0;cy<rows;cy++) for (let cx=0;cx<cols;cx++) {
+    let sum=0,count=0;
+    for (let y=cy*step;y<Math.min(height,(cy+1)*step);y+=2) for (let x=cx*step;x<Math.min(width,(cx+1)*step);x+=2) {
+      const i=(y*width+x)*4;
+      sum+=data[i]*.299+data[i+1]*.587+data[i+2]*.114;count++;
+    }
+    map[cy*cols+cx]=sum/count;
+  }
+  for (let pass=0;pass<3;pass++) {
+    const next=new Float32Array(map.length);
+    for (let y=0;y<rows;y++) for (let x=0;x<cols;x++) {
+      let sum=0,count=0;
+      for (let dy=-1;dy<=1;dy++) for (let dx=-1;dx<=1;dx++) {
+        const nx=x+dx, ny=y+dy;
+        if (nx>=0&&ny>=0&&nx<cols&&ny<rows) {sum+=map[ny*cols+nx];count++;}
+      }
+      next[y*cols+x]=sum/count;
+    }
+    map=next;
+  }
+  for (let i=0;i<map.length;i++) map[i]=1+strength*Math.max(0,1-map[i]/110);
+  for (let y=0;y<height;y++) {
+    const gy=Math.min(rows-1,Math.max(0,(y+.5)/step-.5)), y0=Math.floor(gy), y1=Math.min(rows-1,y0+1), fy=gy-y0;
+    for (let x=0;x<width;x++) {
+      const gx=Math.min(cols-1,Math.max(0,(x+.5)/step-.5)), x0=Math.floor(gx), x1=Math.min(cols-1,x0+1), fx=gx-x0;
+      const gain=(map[y0*cols+x0]*(1-fx)+map[y0*cols+x1]*fx)*(1-fy)+(map[y1*cols+x0]*(1-fx)+map[y1*cols+x1]*fx)*fy;
+      if (gain<=1.001) continue;
+      const i=(y*width+x)*4;
+      const top=Math.max(data[i],data[i+1],data[i+2]);
+      const g=1+(gain-1)*(1-top/255); // highlights inside a dark area stay as they are
+      data[i]*=g;data[i+1]*=g;data[i+2]*=g;
+    }
+  }
+}
+
+// Draws the finished photo on a new canvas: enhanced (optional), resized and branded (optional).
+// watermark: opacity (0-1) of a large logo across the middle, which cropping a corner can't remove.
+export async function renderPhoto(file,{enhance=true,brand=true,corner="bottom-right",scale=.13,maxSide=MAX_SIDE,watermark=0}={}) {
   const source=await loadImage(file);
   const w0=source.width||source.naturalWidth, h0=source.height||source.naturalHeight;
   const resize=Math.min(1,maxSide/Math.max(w0,h0));
@@ -81,6 +123,7 @@ export async function preparePhoto(file,{enhance=true,brand=true,corner="bottom-
   ctx.drawImage(source,0,0,width,height);
   if (enhance) {
     const image=ctx.getImageData(0,0,width,height);
+    liftShadows(image.data,width,height);
     enhancePixels(image.data);
     sharpenPixels(image.data,width,height);
     ctx.putImageData(image,0,0);
@@ -88,10 +131,26 @@ export async function preparePhoto(file,{enhance=true,brand=true,corner="bottom-
   if (brand) {
     const logo=await loadImage(brandLogo);
     const box=brandPlacement({x:0,y:0,width,height},corner,scale);
+    if (watermark>0) {
+      const size=Math.round(Math.min(width,height)*.5);
+      ctx.save();
+      ctx.globalAlpha=watermark;
+      ctx.drawImage(logo,Math.round((width-size)/2),Math.round((height-size)/2),size,size);
+      ctx.restore();
+    }
     ctx.save();
     ctx.shadowColor="rgba(0,0,0,.35)";ctx.shadowBlur=Math.round(box.width*.08);
     ctx.drawImage(logo,box.x,box.y,box.width,box.height);
     ctx.restore();
   }
-  return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("שמירת התמונה נכשלה.")),"image/jpeg",.88));
+  source.close?.();
+  return canvas;
+}
+
+export const canvasJpeg=(canvas,quality=.88)=>new Promise((resolve,reject)=>
+  canvas.toBlob(blob=>blob?resolve(blob):reject(Error("שמירת התמונה נכשלה.")),"image/jpeg",quality));
+
+// Returns the finished photo as a JPEG Blob.
+export async function preparePhoto(file,options) {
+  return canvasJpeg(await renderPhoto(file,options));
 }

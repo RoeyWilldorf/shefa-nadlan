@@ -10,6 +10,7 @@ import {matchProperty,propertyStates,leadStates,intents,channels,featureNames,su
 import {scoutStages,waNumber} from "./site-scout.mjs";
 import {socialStatus} from "./site-social.mjs";
 import {FOLLOWUP_DAYS,listingLink,sourceName} from "../dist/scout-message.mjs";
+import {teamSummary} from "./office-team-state.mjs";
 import {estimatePurchase} from "../dist/tax.mjs";
 import {withBrandContacts} from "../dist/brand.mjs";
 
@@ -157,6 +158,9 @@ export const TOOLS=[
       const work=w=>({title:w.title,when:w.starts_at?israelTime(w.starts_at):undefined,agent:w.assigned_to||undefined,property_id:w.property_id||undefined,client_id:w.lead_id||undefined,late:w.kind==="task"&&w.starts_at&&w.starts_at<now.toISOString()||undefined});
       return {counts,waiting_clients:leads.map(clientRow),meetings_today_and_tomorrow:meetings.map(work),tasks:tasks.map(work),new_private_listings_last_24h:fresh?.n||0};
     }),
+
+  tool("team_status","בדיקת הצוות","מצב העובדים הדיגיטליים: מי פועל, כמה פניות ופוסטים מחכים לאישור, ואילו שיחות עם לקוחות דורשות אדם. לשאלות על הצוות, על פניות אוטומטיות ועל מענה.",{},[],
+    async({env})=>teamSummary(env)),
 
   tool("search_properties","חיפוש בנכסי המשרד","חיפוש בנכסים של המשרד (לא במודעות פרטיות). בלי פרמטרים מוחזרים הנכסים שעודכנו לאחרונה.",
     {query:S("מילים מהכותרת, השכונה, הכתובת או התיאור"),deal,town:S("יישוב"),max_price:N("מחיר מרבי"),min_rooms:N("מינימום חדרים"),status:S("ברירת המחדל: כל הסטטוסים חוץ מארכיון",{enum:Object.keys(propertyStates)})},[],

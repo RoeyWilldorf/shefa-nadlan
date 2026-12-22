@@ -1,6 +1,6 @@
 // The page of /office/chat. The answer arrives as one JSON object per line (see worker/office-chat.mjs).
 import {areaMarket} from "./market.mjs?v=3";
-import {drawDesign,recordVideo,loadPicture,videoType,videoSeconds,FORMATS} from "./chat-media.mjs?v=1";
+import {drawDesign,makeVideo,loadPicture,canMakeVideo,videoSeconds,FORMATS} from "./chat-media.mjs?v=2";
 
 const $=id=>document.getElementById(id);
 const log=$("chat-log"), form=$("chat-form"), box=$("chat-text"), welcome=$("chat-welcome"), drawer=$("chat-history"), send=form.querySelector("button");
@@ -249,13 +249,13 @@ async function videoCard(card,node,actions,button,status) {
     make.disabled=true;save.hidden=true;player.hidden=true;canvas.hidden=false;canvas.scrollIntoView({block:"center"});
     try {
       const images=await Promise.all(list.map(loadPicture)), seconds=Math.round(videoSeconds(list.length));
-      made=await recordVideo(canvas,{media:card.media,headline:headline.value||card.headline,captions:captions.value.split("\n").map(x=>x.trim()).filter(Boolean)},images,p=>{status.textContent=`מכין סרטון של ${seconds} שניות… ${Math.round(p*100)}%. השאירו את המסך פתוח.`;});
+      made=await makeVideo(canvas,{media:card.media,headline:headline.value||card.headline,captions:captions.value.split("\n").map(x=>x.trim()).filter(Boolean)},images,p=>{status.textContent=`מכין סרטון של ${seconds} שניות… ${Math.round(p*100)}%. השאירו את המסך פתוח.`;});
       player.src=URL.createObjectURL(made.blob);player.hidden=false;canvas.hidden=true;save.hidden=false;
       status.textContent=made.extension==="mp4"?"הסרטון מוכן. מוזיקה מוסיפים באינסטגרם או בפייסבוק.":"הסרטון מוכן בפורמט WebM, שלא נתמך בכל האפליקציות. בטלפון או ב-Chrome מעודכן יתקבל MP4.";
     } catch(error) { status.textContent=error.message;canvas.hidden=true; } finally { make.disabled=false; }
   });
   const save=button("הורדה או שיתוף",false,()=>deliver(made.blob,`shefa-video.${made.extension}`,status));save.hidden=true;
-  if (!videoType()) { make.disabled=true;status.textContent="הדפדפן הזה לא תומך ביצירת וידאו. נסו ב-Chrome או ב-Safari מעודכן."; }
+  if (!canMakeVideo()) { make.disabled=true;status.textContent="הדפדפן הזה לא תומך ביצירת וידאו. נסו ב-Chrome או ב-Safari מעודכן."; }
   const photos=await pictures(card,holder,{many:true});
 }
 

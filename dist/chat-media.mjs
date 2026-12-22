@@ -79,8 +79,9 @@ export async function drawDesign(canvas,{media,headline,subtitle,format},picture
 }
 
 // ---------- video ----------
-export const TYPES=["video/mp4;codecs=avc1.640028","video/mp4;codecs=avc1.42E01F","video/mp4","video/webm;codecs=vp9","video/webm"];
-export const videoType=()=>typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream?null:TYPES.find(t=>MediaRecorder.isTypeSupported(t))||null;
+const TYPES=["video/mp4;codecs=avc1.640028","video/mp4;codecs=avc1.42E01F","video/mp4","video/webm;codecs=vp9","video/webm"];
+export const canMakeVideo=()=>typeof VideoEncoder!=="undefined"||Boolean(videoType());
+const videoType=()=>typeof MediaRecorder==="undefined"||!HTMLCanvasElement.prototype.captureStream?null:TYPES.find(t=>MediaRecorder.isTypeSupported(t))||null;
 const SLIDE=2.8,FADE=.5,END=3;
 export const videoSeconds=photos=>photos*SLIDE+END;
 const ease=t=>1-Math.pow(1-Math.min(1,Math.max(0,t)),3);
@@ -111,14 +112,56 @@ export function drawFrame(ctx,w,h,t,{media,headline,captions},pictures,badge) {
   }
 }
 
-// Records in real time, so a 5-photo video takes about 17 seconds. The page must stay open and visible.
-export async function recordVideo(canvas,data,pictures,onProgress=()=>{}) {
+// An ordinary MP4 (index first, one piece) opens on iPhone, WhatsApp and Instagram. A browser recording is
+// split into fragments, which many players refuse, so we encode frame by frame and record only as a fallback.
+const FPS=30, BITRATE=6000000;
+const mp4Tools=()=>import("./mp4.mjs?v=1");
+const mp4Output=lib=>new lib.Output({format:new lib.Mp4OutputFormat({fastStart:"in-memory"}),target:new lib.BufferTarget()});
+const mp4File=output=>({blob:new Blob([output.target.buffer],{type:"video/mp4"}),extension:"mp4"});
+
+export async function makeVideo(canvas,data,pictures,onProgress=()=>{}) {
+  const w=720, h=1280, lib=await mp4Tools().catch(()=>null);
+  if (lib&&await lib.canEncodeVideo("avc",{width:w,height:h,bitrate:BITRATE}).catch(()=>false)) {
+    try { return await encodeVideo(lib,canvas,data,pictures,onProgress); } catch(error) { console.warn("video encoding failed, recording instead",error); }
+  }
+  const recorded=await recordVideo(canvas,data,pictures,onProgress);
+  if (!lib||recorded.extension!=="mp4") return recorded;
+  try {
+    const output=mp4Output(lib), input=new lib.Input({source:new lib.BlobSource(recorded.blob),formats:[lib.MP4]});
+    const conversion=await lib.Conversion.init({input,output});
+    await conversion.execute();
+    return mp4File(output);
+  } catch(error) { console.warn("video repackaging failed",error); return recorded; }
+}
+
+async function encodeVideo(lib,canvas,data,pictures,onProgress) {
+  await loadFonts();
+  const badge=await getLogo(), w=720, h=1280, frames=Math.round(videoSeconds(pictures.length)*FPS), ctx=canvas.getContext("2d",{alpha:false});
+  canvas.width=w;canvas.height=h;
+  const output=mp4Output(lib), source=new lib.CanvasSource(canvas,{codec:"avc",bitrate:BITRATE,keyFrameInterval:2});
+  output.addVideoTrack(source,{frameRate:FPS});
+  try {
+    await output.start();
+    for (let i=0;i<frames;i++) {
+      drawFrame(ctx,w,h,i/FPS,data,pictures,badge);
+      await source.add(i/FPS,1/FPS);
+      // Let the page repaint so the progress stays visible.
+      if (i%10===0) { onProgress(i/frames); await new Promise(resolve=>setTimeout(resolve)); }
+    }
+    await output.finalize();
+  } catch(error) { await output.cancel().catch(()=>{}); throw error; }
+  onProgress(1);
+  return mp4File(output);
+}
+
+// Fallback: records in real time, so a 5-photo video takes about 17 seconds. The page must stay open and visible.
+async function recordVideo(canvas,data,pictures,onProgress=()=>{}) {
   const type=videoType();
   if (!type) throw Error("הדפדפן הזה לא תומך ביצירת וידאו. נסו ב-Chrome או ב-Safari מעודכן.");
   await loadFonts();
   const badge=await getLogo(), w=720, h=1280, total=videoSeconds(pictures.length), ctx=canvas.getContext("2d",{alpha:false});
   canvas.width=w;canvas.height=h;drawFrame(ctx,w,h,0,data,pictures,badge);
-  const stream=canvas.captureStream(30), recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:6000000}), chunks=[];
+  const stream=canvas.captureStream(30), recorder=new MediaRecorder(stream,{mimeType:type,videoBitsPerSecond:BITRATE}), chunks=[];
   recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
   const finished=new Promise((resolve,reject)=>{recorder.onstop=resolve;recorder.onerror=()=>reject(Error("יצירת הסרטון נכשלה."));});
   recorder.start(500);

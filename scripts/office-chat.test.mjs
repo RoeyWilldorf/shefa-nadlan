@@ -237,3 +237,9 @@ test("design helpers: photo crop and line wrapping",()=>{
   assert.deepEqual(wrap(t=>t.length,"אחת שתיים שלוש",9),["אחת שתיים","שלוש"]);
   assert.equal(wrap(t=>t.length,"א ב ג ד",1,2).length,2);
 });
+test("the MP4 writer is served to the video card and makes one-piece files",async()=>{
+  const code=(await collectAssets())["/mp4.mjs"].text;
+  const lib=await import("data:text/javascript;base64,"+Buffer.from(code).toString("base64"));
+  for (const name of ["Output","Mp4OutputFormat","BufferTarget","CanvasSource","canEncodeVideo","Input","BlobSource","MP4","Conversion"]) assert.ok(lib[name],name);
+  assert.equal((await site.fetch(new Request("https://site.test/mp4.mjs"),{})).status,200);
+});
