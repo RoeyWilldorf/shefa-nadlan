@@ -316,7 +316,7 @@ const ROLES=[
 export function chatPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#153562"><title>המשרד בצ׳אט | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp"><link rel="apple-touch-icon" href="/media/shefa-round.webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/chat.css?v=1"><script type="module" src="/chat.mjs?v=1"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/chat.css?v=1"><script type="module" src="/chat.mjs?v=2"></script></head>
 <body class="chat-app"><a class="skip" href="#chat-text">דילוג לכתיבת הודעה</a>
 <header class="chat-top"><a class="chat-brand" href="/office"><img src="/media/shefa-round.webp" width="38" height="38" alt=""><span><strong>המשרד בצ׳אט</strong><small id="chat-engine">שפע נדל״ן</small></span></a>
 <div class="chat-tools"><button type="button" id="chat-history-open" aria-expanded="false" aria-controls="chat-history">שיחות</button><button type="button" id="chat-new">שיחה חדשה</button></div></header>
