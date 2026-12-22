@@ -24,6 +24,8 @@ import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scou
 import {describeFromPhotos} from "./site-describe.mjs";
 import {officeChat,chatPage} from "./office-chat.mjs";
 import {photoFolders,photosPage} from "./photo-folders.mjs";
+import {officeTeam,teamPage,webhook,morningTeam,answerForgotten} from "./office-team.mjs";
+import {connectPage} from "./meta-messages.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
 
 const SESSION_COOKIE="shefa_session";
@@ -220,6 +222,13 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     const owner=await validSession(env,jar[SESSION_COOKIE]);
     const setCookies=[];
 
+    // WhatsApp and Facebook deliver messages here. Signed by Meta, checked in office-team.mjs.
+    const verify=()=>sign(env.OFFICE_PASSWORD||"","shefa-webhook-v1","meta");
+    if (path==="/webhooks/meta") {
+      if (!env.OFFICE_PASSWORD) return new Response("not configured",{status:503});
+      return webhook(request,env,ctx,{url,verify:await verify(),loadCatalog:()=>worker.fetch(new Request(new URL("/api/catalog",url)),env,ctx)});
+    }
+
     if (path==="/login") {
       if (method==="GET"||method==="HEAD") {
         if (owner) return redirect("/office");
@@ -284,13 +293,22 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     if (path==="/office/social/connect"&&method==="GET") {
       if (!owner) return redirect("/login");
       if (!env.FB_APP_ID||!env.FB_APP_SECRET) return redirect("/office#marketing");
-      const state=crypto.randomUUID();
-      return redirect(connectRedirect(env,url.origin,state),{"Set-Cookie":cookie("shefa_oauth",state,600,"Lax")});
+      const messages=url.searchParams.get("messages")==="1", state=(messages?"m-":"")+crypto.randomUUID();
+      return redirect(connectRedirect(env,url.origin,state,{messages}),{"Set-Cookie":cookie("shefa_oauth",state,600,"Lax")});
     }
     if (path==="/office/social/callback"&&method==="GET") {
       if (!owner) return redirect("/login");
       const state=url.searchParams.get("state");
       if (!state||state!==jar.shefa_oauth||!url.searchParams.get("code")) return redirect("/office?social=error#marketing");
+      if (state.startsWith("m-")) {
+        const back=query=>redirect(`/office/team?${query}`,{"Set-Cookie":cookie("shefa_oauth","",0,"Lax")});
+        try {
+          const page=await connectCallback(env,url.origin,url.searchParams.get("code"));
+          await connectPage(env,url.origin,await verify(),{page_id:page.id,page_token:page.token});
+          await env.DB.prepare("INSERT INTO office_workers (id,mode,updated_at) VALUES ('page_listening',?,?) ON CONFLICT(id) DO UPDATE SET mode=excluded.mode,updated_at=excluded.updated_at").bind(page.id,new Date().toISOString()).run();
+          return back("facebook=ok");
+        } catch(error) { console.error("page_connect_failed",error.message); return back(`facebook=error&reason=${encodeURIComponent(error.message.slice(0,150))}`); }
+      }
       try { await connectCallback(env,url.origin,url.searchParams.get("code")); return redirect("/office?social=ok#marketing",{"Set-Cookie":cookie("shefa_oauth","",0,"Lax")}); }
       catch(error) { console.error("social_connect_failed",error.message); return redirect(`/office?social=error&reason=${encodeURIComponent(error.message.slice(0,150))}#marketing`); }
     }
@@ -347,6 +365,18 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
         if (task&&ctx?.waitUntil) ctx.waitUntil(task);
       }
       return result;
+    }
+    // "הצוות": the workers under the chat's manager.
+    if ((path==="/office/team"||path==="/office/team/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login");
+      return new Response(method==="HEAD"?null:teamPage(),{headers:htmlHeaders});
+    }
+    if (path==="/api/office/team"||path.startsWith("/api/office/team/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      if (!env.DB) return new Response(JSON.stringify({error:"מסד הנתונים לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
+      const activity=new Headers(innerHeaders);activity.set("content-type","application/json");activity.set("origin",url.origin);
+      return officeTeam(request,env,path,{origin:url.origin,verify:await verify(),loadProperty:id=>inner(`/api/office/properties/${id}`),
+        note:(lead,text)=>inner(`/api/office/leads/${lead}/activity`,{method:"POST",headers:activity,body:JSON.stringify({requestId:crypto.randomUUID(),note:text.slice(0,1300)})}).then(r=>{if(!r.ok)console.error("lead_note_failed",r.status);},error=>console.error("lead_note_failed",error.message))});
     }
     // "שפע סורק": private listings from Yad2, ready owner messages, photo studio and copy from photos.
     if ((path==="/office/scout"||path==="/office/scout/")&&(method==="GET"||method==="HEAD")) {
@@ -442,10 +472,14 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     }
     const origin=env.SITE_ORIGIN||"https://shefa-nadlan.roivil13.workers.dev";
     const loadCatalog=()=>worker.fetch(new Request(`${origin}/api/catalog`),env,ctx);
-    if (event.cron===SCOUT_DAILY_CRON) await morningReport(env,origin);
+    if (event.cron===SCOUT_DAILY_CRON) {
+      await morningReport(env,origin).catch(error=>console.error("report_failed",error?.message));
+      if (env.DB) await morningTeam(env,origin);
+    }
     else if (isWeekly(event.cron)) await weeklyReport(env,origin,loadCatalog,slugTowns);
     else {
       await remindLeads(env,origin).catch(error=>console.error("reminders_failed",error?.message));
+      if (env.DB) await answerForgotten(env,{origin,loadCatalog}).catch(error=>console.error("answers_failed",error?.message));
       const scan=await scanListings(env).catch(error=>({ok:false,error:error?.message}));
       if (scan&&!scan.ok) console.error("scout_scan_failed",scan.error);
     }

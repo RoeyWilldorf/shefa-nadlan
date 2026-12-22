@@ -11,8 +11,9 @@
 .chat-brand span{display:grid;line-height:1.25;min-width:0}
 .chat-brand small{color:#c9d4e6;font-size:.78rem}
 .chat-tools{display:flex;gap:6px;flex:none}
-.chat-tools button{min-height:44px;padding:0 12px;border:1px solid #4a6691;border-radius:9px;background:transparent;color:#fff;font-size:.88rem;white-space:nowrap}
-.chat-tools button:hover{background:#24467a}
+.chat-tools button,.chat-tools a{min-height:44px;padding:0 12px;border:1px solid #4a6691;border-radius:9px;background:transparent;color:#fff;font-size:.88rem;white-space:nowrap}
+.chat-tools a{display:inline-flex;align-items:center;text-decoration:none}
+.chat-tools button:hover,.chat-tools a:hover{background:#24467a}
 .chat-history{position:fixed;z-index:5;inset-block:60px 0;inset-inline-end:0;width:min(340px,88vw);overflow:auto;padding:16px;background:#fff;border-inline-start:1px solid var(--line);box-shadow:0 10px 40px #10295133}
 .chat-history[hidden]{display:none}
 .chat-history h2{font-size:1.05rem;margin:0 0 10px}
@@ -75,5 +76,20 @@
 .chat-form{position:sticky;bottom:0;display:flex;align-items:flex-end;gap:8px;width:min(780px,100%);margin-inline:auto;padding:10px 16px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;background:var(--paper)}
 .chat-form textarea{flex:1;min-width:0;min-height:50px;max-height:180px;padding:12px 15px;border:1px solid #aeb8c8;border-radius:16px;background:#fff;color:var(--ink);font-size:1rem;line-height:1.5;resize:none;box-sizing:border-box}
 .chat-form button{flex:none;width:50px;height:50px;border:0;border-radius:50%;background:var(--navy);color:#fff;font-size:1.35rem;font-weight:700}
-@media(max-width:420px){.chat-roles{grid-template-columns:repeat(2,minmax(0,1fr))}.chat-brand img{width:32px;height:32px}.chat-tools button{padding:0 9px}}
+@media(max-width:420px){.chat-roles{grid-template-columns:repeat(2,minmax(0,1fr))}.chat-brand img{width:32px;height:32px}.chat-tools button,.chat-tools a{padding:0 9px}}
 @media(prefers-reduced-motion:reduce){.chat-working{animation:none}}
+/* /office/team */
+.team h1,.team h2{margin:26px 0 10px;font-size:1.35rem;color:var(--navy)}
+.team #team-status+section h1{margin-top:4px}
+.team [hidden]{display:none}
+.team-list{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.team-hint,.chat-card .team-hint{margin:0;font-size:.88rem;color:var(--soft);overflow-wrap:anywhere}
+.team-thread.needs{border-top-color:#b3422f}
+.team-thread summary{display:grid;gap:3px;min-height:44px;cursor:pointer;list-style:none}
+.team-last{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.team-msg{max-width:88%;width:fit-content;padding:8px 12px;border-radius:12px;background:#e9eef6;overflow-wrap:anywhere}
+.team-msg.customer{background:var(--navy);color:#fff}
+.team-msg.bot,.team-msg.office{margin-inline-start:auto!important}
+.team-msg small{display:block;font-size:.78rem;color:var(--soft)}
+#team-recent{margin:0;padding:0;list-style:none;font-size:.92rem;overflow-wrap:anywhere}
+#team-recent li{padding:8px 0;border-bottom:1px solid var(--line)}
