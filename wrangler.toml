@@ -29,12 +29,17 @@ binding = "AI"
 # GOOGLE_SITE_VERIFICATION - the "content" value from Google Search Console's HTML-tag method
 # CF_ANALYTICS_TOKEN       - the token from Cloudflare Web Analytics
 # SITE_INDEXING = "off"    - hides the site from Google
+# ANTHROPIC_MODEL          - the Claude model of the office chat (default: claude-opus-5-6)
+# CHAT_DAILY_LIMIT         - messages per 24 hours in the office chat (default: 200)
+# ANTHROPIC_API_KEY is a Secret (set in the Cloudflare dashboard), never here. Without it the office
+# chat answers with the free Workers AI model.
 # RESEND_API_KEY is a Secret (set in the Cloudflare dashboard), never here.
 [vars]
 NOTIFY_EMAIL = "roivil13@gmail.com"
 SITE_ORIGIN = "https://shefa-nadlan.roivil13.workers.dev"
 
-# Scheduled jobs (also set in the Cloudflare dashboard): reminders about unanswered website
-# leads every 30 minutes, and a weekly report every Sunday at 05:00 UTC (07:00/08:00 in Israel).
+# Scheduled jobs (also set in the Cloudflare dashboard): every 30 minutes - reminders about unanswered
+# website leads and a scan of private (no-broker) listings on Yad2; every morning at 05:00 UTC
+# (07:00 winter / 08:00 summer in Israel) - the new private listings report; Sunday 05:00 UTC - weekly report.
 [triggers]
-crons = ["*/30 * * * *", "0 5 * * sun"]
+crons = ["*/30 * * * *", "0 5 * * *", "0 5 * * sun"]

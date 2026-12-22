@@ -76,7 +76,7 @@ function fallbackCopy(property,channel,link) {
 }
 
 // Publishes one property. `loadProperty` returns the office view of the property ({property,files}).
-export async function publishProperty(env,propertyId,loadProperty,origin,{force=false}={}) {
+export async function publishProperty(env,propertyId,loadProperty,origin,{force=false,text:approved=""}={}) {
   const row=await saved(env);
   if (!configured(env)||!row) return {skipped:"not_connected"};
   if (!force) {
@@ -90,8 +90,8 @@ export async function publishProperty(env,propertyId,loadProperty,origin,{force=
   const imageUrl=photo?`${origin}/listing-media/${photo.id}`:"";
   const link=network=>`${origin}/listing/${propertyId}?utm_source=${network}&utm_medium=social&utm_campaign=auto`;
   const caption=async network=>{
-    const ai=await writeCopy(env,property,network,"warm","");
-    const text=ai?`${ai.title}\n\n${ai.body}`:fallbackCopy(property,network,"");
+    const ai=approved?null:await writeCopy(env,property,network,"warm","");
+    const text=approved||(ai?`${ai.title}\n\n${ai.body}`:fallbackCopy(property,network,""));
     return withBrandContacts(`${text}\n\n${network==="instagram"?"לפרטים - קישור בביו או בהודעה פרטית 📩\n":""}${link(network)}`).slice(0,2100);
   };
   const results=[];
