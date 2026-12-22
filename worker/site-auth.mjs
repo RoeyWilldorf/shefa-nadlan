@@ -23,6 +23,7 @@ import {townSlugs} from "../dist/listings.mjs";
 import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scoutAddManual,SCOUT_DAILY_CRON} from "./site-scout.mjs";
 import {describeFromPhotos} from "./site-describe.mjs";
 import {officeChat,chatPage} from "./office-chat.mjs";
+import {photoFolders,photosPage} from "./photo-folders.mjs";
 import {officeTeam,teamPage,webhook,morningTeam,answerForgotten} from "./office-team.mjs";
 import {connectPage} from "./meta-messages.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
@@ -116,10 +117,10 @@ const escapeHtml=text=>String(text).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt
 function scoutPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>נכסים ללא תיווך וסטודיו | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=15"><link rel="stylesheet" href="/scout.css?v=1"><script type="module" src="/scout.mjs?v=1"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=15"><link rel="stylesheet" href="/scout.css?v=1"><script type="module" src="/scout.mjs?v=2"></script></head>
 <body class="office-app scout-app"><a class="skip" href="#scout-main">דילוג לתוכן הראשי</a>
 <header class="scout-top"><a class="office-brand" href="/office"><img src="/media/shefa-round.webp" width="40" height="40" alt=""><span><strong>שפע נדל״ן</strong><small>חזרה לניהול המשרד</small></span></a>
-<nav class="scout-tabs" aria-label="כלים"><a href="#listings" data-tab="listings">🔎 נכסים ללא תיווך</a><a href="#studio" data-tab="studio">🖼️ תמונות עם לוגו</a><a href="#writer" data-tab="writer">✍️ תיאור מהתמונות</a><a href="#messages" data-tab="messages">💬 נוסחי הודעות</a></nav></header>
+<nav class="scout-tabs" aria-label="כלים"><a href="#listings" data-tab="listings">🔎 נכסים ללא תיווך</a><a href="#studio" data-tab="studio">🖼️ תמונות עם לוגו</a><a href="/office/photos">📁 תיקיות נכסים</a><a href="#writer" data-tab="writer">✍️ תיאור מהתמונות</a><a href="#messages" data-tab="messages">💬 נוסחי הודעות</a></nav></header>
 <main id="scout-main" class="scout-main" tabindex="-1"><p id="scout-status" role="status" aria-live="polite"></p><div id="scout-view"></div></main></body></html>`;
 }
 function loginPage({error="",configured=true}={}) {
@@ -348,6 +349,22 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
       if (!env.DB) return new Response(JSON.stringify({error:"מסד הנתונים לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
       return officeChat(request,env,ctx,path);
+    }
+    // Photo folders: a folder per property, photos already enhanced and stamped with the logo.
+    if ((path==="/office/photos"||path==="/office/photos/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login");
+      return new Response(method==="HEAD"?null:photosPage(),{headers:htmlHeaders});
+    }
+    if (path==="/api/office/photos"||path.startsWith("/api/office/photos/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      if (!env.DB||!env.BUCKET) return new Response(JSON.stringify({error:"האחסון של המשרד לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
+      const result=await photoFolders(request,env,path,url);
+      if (result.ok&&path.endsWith("/publish")) { // same follow-up as a photo uploaded from the property screen
+        const {added,propertyId}=await result.clone().json();
+        const task=added?autoPublish(env,propertyId,()=>inner(`/api/office/properties/${propertyId}`),url.origin).catch(error=>console.error("notify_error",error?.message)):null;
+        if (task&&ctx?.waitUntil) ctx.waitUntil(task);
+      }
+      return result;
     }
     // "הצוות": the workers under the chat's manager.
     if ((path==="/office/team"||path==="/office/team/")&&(method==="GET"||method==="HEAD")) {
