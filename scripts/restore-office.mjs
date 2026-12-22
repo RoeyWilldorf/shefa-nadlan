@@ -7,7 +7,7 @@ const [source,dest]=process.argv.slice(2);
 if(!source||!dest) throw Error("Usage: node scripts/restore-office.mjs snapshot.json new-backup.sqlite");
 const snapshot=JSON.parse(await readFile(source,"utf8"));
 // Backups made before photo folders existed don't have these tables.
-if(snapshot.tables) for(const table of ["photo_folders","folder_photos"]) snapshot.tables[table]??=[];
+if(snapshot.tables) for(const table of ["photo_folders","folder_photos","office_sign_settings","office_sign_requests","office_sign_items"]) snapshot.tables[table]??=[];
 if(snapshot.version!==1||!snapshot.tables||!officeBackupTables.every(table=>Array.isArray(snapshot.tables[table]))) throw Error("Unsupported snapshot");
 await (await open(dest,"wx",0o600)).close();
 let db;
