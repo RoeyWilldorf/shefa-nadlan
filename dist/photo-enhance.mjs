@@ -109,7 +109,29 @@ export function liftShadows(data,width,height,strength=.45) {
   }
 }
 
+// Where the logo hides least: the corner with the least detail (sky, wall, floor). The usual corner,
+// bottom right, wins unless another one is clearly calmer, so photos of one property look alike.
+export function calmCorner(data,width,height,scale=.15) {
+  const side=Math.max(4,Math.round(Math.min(width,height)*(scale+.05))), step=Math.max(1,Math.floor(side/64));
+  const light=(x,y)=>{const i=(y*width+x)*4;return data[i]*.299+data[i+1]*.587+data[i+2]*.114;};
+  let best="bottom-right", lowest=Infinity;
+  for (const corner of ["bottom-right","bottom-left","top-right","top-left"]) {
+    const x0=corner.endsWith("right")?Math.max(0,width-side):0, y0=corner.startsWith("bottom")?Math.max(0,height-side):0;
+    let sum=0, count=0;
+    for (let y=y0;y+step<Math.min(height,y0+side);y+=step) for (let x=x0;x+step<Math.min(width,x0+side);x+=step) {
+      const here=light(x,y);
+      sum+=Math.abs(here-light(x+step,y))+Math.abs(here-light(x,y+step));count++;
+    }
+    const detail=(sum/Math.max(1,count)+2)*(corner==="bottom-right"?1:1.5);
+    if (detail<lowest) {lowest=detail;best=corner;}
+  }
+  return best;
+}
+// A wide panorama is short, so a logo measured by its short side would be too small.
+export const fitScale=(width,height,scale)=>scale*Math.min(1.6,Math.max(1,Math.sqrt(Math.max(width,height)/Math.min(width,height)/1.5)));
+
 // Draws the finished photo on a new canvas: enhanced (optional), resized and branded (optional).
+// corner "auto": the logo's place and size follow the photo.
 // watermark: opacity (0-1) of a large logo across the middle, which cropping a corner can't remove.
 export async function renderPhoto(file,{enhance=true,brand=true,corner="bottom-right",scale=.13,maxSide=MAX_SIDE,watermark=0}={}) {
   const source=await loadImage(file);
@@ -130,7 +152,8 @@ export async function renderPhoto(file,{enhance=true,brand=true,corner="bottom-r
   }
   if (brand) {
     const logo=await loadImage(brandLogo);
-    const box=brandPlacement({x:0,y:0,width,height},corner,scale);
+    const auto=corner==="auto", size=auto?fitScale(width,height,scale):scale;
+    const box=brandPlacement({x:0,y:0,width,height},auto?calmCorner(ctx.getImageData(0,0,width,height).data,width,height,size):corner,size);
     if (watermark>0) {
       const size=Math.round(Math.min(width,height)*.5);
       ctx.save();
