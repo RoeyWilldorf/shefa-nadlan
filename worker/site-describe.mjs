@@ -2,7 +2,7 @@
 // Step 1: a vision model lists only what can be seen in the photos (kitchen, light, balcony, finish...).
 // Step 2: the Hebrew copywriter writes the ad from the office's facts + those observations.
 // The office sees the observations and can fix them before writing again, so nothing invented gets published.
-import {MODELS,channelGuide,toneGuide,parseCopy} from "./site-growth.mjs";
+import {MODELS,channelGuide,toneGuide,parseCopy,hoodFacts,hoodLines,hoodRule} from "./site-growth.mjs";
 
 const VISION_MODELS=["@cf/google/gemma-4-26b-a4b-it","@cf/google/gemma-3-12b-it","@cf/meta/llama-4-scout-17b-16e-instruct"];
 const LEGACY_VISION="@cf/meta/llama-3.2-11b-vision-instruct";
@@ -51,14 +51,14 @@ function factLines(f) {
   const nis=new Intl.NumberFormat("he-IL");
   return [`סוג עסקה: ${f.deal==="rent"?"להשכרה":"למכירה"}`,f.type&&`סוג נכס: ${f.type}`,f.town&&`יישוב: ${f.town}`,f.neighborhood&&`שכונה: ${f.neighborhood}`,
     f.rooms&&`חדרים: ${f.rooms}`,f.area&&`שטח: ${f.area} מ״ר`,f.floor!=null&&`קומה: ${f.floor}`,f.price&&`מחיר: ${nis.format(f.price)} ₪${f.deal==="rent"?" לחודש":""}`,
-    f.notes&&`הערות מהמשרד: ${f.notes}`].filter(Boolean).join("\n");
+    f.notes&&`הערות מהמשרד: ${f.notes}`,hoodLines(f.hoodFacts)].filter(Boolean).join("\n");
 }
 
 export async function describeFromPhotos(env,data) {
   const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
   if (!env.AI) return reply({error:"כתיבה עם AI עדיין לא הופעלה בשרת."},503);
   const facts={deal:data?.deal==="rent"?"rent":"sale",type:text(data?.type,40),town:text(data?.town,70),neighborhood:text(data?.neighborhood,90),
-    rooms:number(data?.rooms),area:number(data?.area),floor:number(data?.floor),price:number(data?.price),notes:text(data?.notes,800)};
+    rooms:number(data?.rooms),area:number(data?.area),floor:number(data?.floor),price:number(data?.price),notes:text(data?.notes,800),hoodFacts:hoodFacts(data?.hoodFacts)};
   let features=text(data?.features,2500), visionModel=null;
   if (!features) {
     const images=cleanImages(data?.images);
@@ -72,6 +72,7 @@ export async function describeFromPhotos(env,data) {
   const system=`אתה קופירייטר נדל״ן ישראלי מנוסה שכותב עבור משרד התיווך "שפע נדל״ן". כתוב בעברית תקנית, טבעית ושיווקית.
 כללים מחייבים:
 - השתמש רק בעובדות שנמסרו ובמה שנראה בתמונות. אסור להמציא פרטים שלא הופיעו.
+${hoodRule}
 - הבלט את היתרונות שרואים בתמונות (אור, מרחב, גימור, מטבח, מרפסת, נוף) כי הם מה שמוכר את הנכס.
 - אל תציין כתובת מדויקת, שם בעלים או טלפונים. בלי הבטחות ובלי הגזמות.
 - פורמט: בשורה הראשונה כותרת קצרה (עד 12 מילים), שורה ריקה, ואחריה גוף הטקסט בלבד. בלי markdown.`;

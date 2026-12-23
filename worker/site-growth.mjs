@@ -107,6 +107,11 @@ export const channelGuide={
 const featureWords={lift:"מעלית",parking:"חניה",shelter:"ממ״ד",balcony:"מרפסת",storage:"מחסן",yard:"חצר"};
 export const toneGuide={warm:"חם ומזמין",luxury:"יוקרתי ומכובד",investor:"ענייני ומכוון למשקיעים (תשואה, ביקוש, פוטנציאל) בלי להבטיח תשואה",urgent:"דינמי עם תחושת הזדמנות, בלי לחץ מזויף"};
 
+// The neighborhood in the copy: its name, plus only the sourced facts the office selected (dist/hood.mjs).
+export const hoodFacts=value=>(Array.isArray(value)?value:[]).filter(v=>typeof v==="string").map(v=>v.replace(/\s+/g," ").trim().slice(0,260)).filter(Boolean).slice(0,12);
+export const hoodLines=facts=>facts?.length?`מה יש בשכונה ובסביבתה הקרובה (נתוני מפה שהמשרד בחר):\n${facts.map(f=>"- "+f).join("\n")}`:"";
+export const hoodRule=`- אם נמסר שם שכונה, ציין אותו בטקסט. יתרונות של השכונה מותר לציין רק מתוך "מה יש בשכונה ובסביבתה הקרובה": בחר 2 עד 4 מהם ושלב אותם באופן טבעי, בהתאם לאורך הטקסט. אל תציין מרחקים או דקות הליכה, ואל תוסיף דירוגים או שבחים למקומות. אם אין רשימה כזו, אל תמציא יתרונות לשכונה.`;
+
 function facts(p) {
   const specs=p.specs||{};
   const nis=new Intl.NumberFormat("he-IL");
@@ -120,6 +125,7 @@ function facts(p) {
     specs.condition&&`מצב הנכס: ${specs.condition}`,specs.availableOn&&`כניסה: ${specs.availableOn}`,
     Object.entries(featureWords).filter(([k])=>specs[k]===true).length&&`מאפיינים: ${Object.entries(featureWords).filter(([k])=>specs[k]===true).map(([,v])=>v).join(", ")}`,
     p.description&&`תיאור מהמשרד: ${p.description}`,
+    hoodLines(p.hoodFacts),
   ].filter(Boolean).join("\n");
 }
 export function parseCopy(text) {
@@ -137,6 +143,7 @@ export async function writeCopy(env,p,channel="site",tone="warm",origin="") {
   const system=`אתה קופירייטר נדל״ן ישראלי מנוסה שכותב עבור משרד התיווך "שפע נדל״ן". כתוב בעברית תקנית, טבעית ושיווקית.
 כללים מחייבים:
 - השתמש אך ורק בעובדות שנמסרו. אסור להמציא פרטים (נוף, שיפוץ, קרבה למוסדות, תשואה, חניה וכד׳) שלא הופיעו.
+${hoodRule}
 - אל תציין כתובת מדויקת, שם בעלים או מספרי טלפון - פרטי הקשר יתווספו אוטומטית.
 - בלי הבטחות, בלי הגזמות לא אמינות, ובלי ניסוח מפלה כלפי קבוצה כלשהי.
 - פורמט התשובה: בשורה הראשונה כותרת קצרה (עד 12 מילים), שורה ריקה, ואחריה גוף הטקסט בלבד. בלי הסברים, בלי markdown.`;
