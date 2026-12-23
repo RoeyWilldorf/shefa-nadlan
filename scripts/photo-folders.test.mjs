@@ -9,7 +9,8 @@ import {collectAssets} from "./build.mjs";
 import {makeWorker} from "../worker/index.mjs";
 import {withSiteAuth} from "../worker/site-auth.mjs";
 import {MAX_PHOTOS} from "../worker/photo-folders.mjs";
-import {liftShadows} from "../dist/photo-enhance.mjs";
+import {liftShadows,calmCorner,fitScale} from "../dist/photo-enhance.mjs";
+import {socialLayout,socialSizes} from "../dist/social-size.mjs";
 import {zipStore} from "../dist/zip-store.mjs";
 
 const origin="https://shefa.example";
@@ -102,4 +103,21 @@ test("the ZIP opens in a standard tool",async()=>{
     const out=execFileSync("python3",["-I","-c","import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);print(z.testzip(),[z.read(n).decode() for n in z.namelist()],z.namelist()[1].encode())",path],{encoding:"utf8"});
     assert.match(out,/^None \['first', 'second'\]/);
   } finally { rmSync(dir,{recursive:true}); }
+});
+
+test("the logo goes to the calm corner, and grows on a panorama",()=>{
+  const width=200,height=150, photo=busy=>{const d=new Uint8ClampedArray(width*height*4);for(let y=0;y<height;y++)for(let x=0;x<width;x++)d.fill(busy(x,y)&&(x+y)%2?255:90,(y*width+x)*4,(y*width+x)*4+4);return d;};
+  assert.equal(calmCorner(photo(()=>false),width,height),"bottom-right");
+  assert.equal(calmCorner(photo(()=>true),width,height),"bottom-right");
+  assert.equal(calmCorner(photo((x,y)=>y>75),width,height),"top-right");
+  assert.equal(calmCorner(photo((x,y)=>x>100),width,height),"bottom-left");
+  assert.equal(fitScale(1200,800,.15),.15);assert.ok(fitScale(3000,800,.15)>.2);assert.ok(fitScale(9000,800,.15)<=.24);
+});
+
+test("social sizes keep the whole photo inside the part the apps leave visible",()=>{
+  for (const [w,h] of [[2000,1500],[1500,2000],[2000,600],[600,2000],[1000,1000]]) for (const [format,size] of Object.entries(socialSizes)) {
+    const box=socialLayout(w,h,format);
+    assert.ok(Math.abs(box.w/box.h-w/h)<.02*w/h,"not stretched");
+    assert.ok(box.x>=36&&box.x+box.w<=size.width-36&&box.y>=size.top&&box.y+box.h+box.strip<=size.height-size.bottom,`${format} ${w}x${h}`);
+  }
 });

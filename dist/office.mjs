@@ -4,6 +4,7 @@ import {bindBrandStudio} from "./brand-studio.mjs";
 import {withBrandContacts} from "./brand.mjs";
 import {mountProspects} from "./prospect-office.mjs";
 import {officeOperations} from "./operations-office.mjs";
+import {chosenFacts} from "./hood.mjs";
 
 const byId=id=>document.getElementById(id);
 const view=byId("office-view");
@@ -215,6 +216,7 @@ function controls(p) {
   ${input("agent","סוכן אחראי · פנימי",internal.agent,'maxlength="100"')}${select("status","סטטוס נכס",propertyStates,p?.status??"draft")}
   ${area("description","תיאור שיווקי",p?.description)}
   <div class="wide office-ai-inline"><button type="button" class="button outline" data-ai-describe>✨ שיפור התיאור עם AI</button><span class="office-small" role="status" aria-live="polite"></span></div>
+  <div class="wide" data-hood-box></div>
   ${area("notes","הערות משרדיות · פנימי",internal.notes,3500)}
   <label class="office-check wide"><input name="verified" type="checkbox" ${p?.verified?"checked":""}> פרטי הנכס אומתו</label>`;
 }
@@ -633,8 +635,10 @@ document.addEventListener("click",async event=>{
   const form=button.closest("form"), note=button.parentElement.querySelector("[role=status]");
   const values=Object.fromEntries(new FormData(form));
   const previous=form.elements.description.value;
-  button.disabled=true;note.textContent="ה-AI כותב תיאור…";
+  button.disabled=true;note.textContent="אוסף את יתרונות השכונה…";
   try {
+    values.hoodFacts=await chosenFacts(form.querySelector("[data-hood-box]"),values.town,values.neighborhood);
+    note.textContent="ה-AI כותב תיאור…";
     const response=await fetch("/api/office/ai-describe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
     const result=await response.json().catch(()=>({}));
     if(!response.ok) throw Error(result.error??"השיפור נכשל.");

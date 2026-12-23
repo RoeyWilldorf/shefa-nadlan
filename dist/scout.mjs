@@ -1,6 +1,7 @@
 // Office page /office/scout: private listings from Yad2, photo studio (logo burned in), copy from photos, message templates.
 import {ownerMessage,defaultTemplates,FOLLOWUP_DAYS,listingLink,sourceName,scoutSources} from "./scout-message.mjs";
 import {preparePhoto} from "./photo-enhance.mjs?v=2";
+import {chosenFacts} from "./hood.mjs";
 
 const view=document.getElementById("scout-view");
 const status=document.getElementById("scout-status");
@@ -247,21 +248,24 @@ function renderStudio() {
 }
 async function addPhotos(files) {
   const list=[...files].filter(f=>f.type.startsWith("image/"));
-  const out=document.getElementById("studio-status");
+  // Photos are added from the studio tab and from the writer tab.
+  const progress=text=>{const node=document.getElementById("studio-status")||document.getElementById("writer-status");if (node) node.textContent=text;};
   const field=name=>view.querySelector(`[name=${name}]`);
   if (field("corner")) studio.opts={enhance:field("enhance").checked,corner:field("corner").value,scale:Number(field("scale").value)};
   const opts={...studio.opts,scale:studio.opts.scale/100};
   let done=0;
   for (const file of list) {
-    out.textContent=`מעבד תמונה ${++done} מתוך ${list.length}…`;
+    progress(`מעבד תמונה ${++done} מתוך ${list.length}…`);
     try {
       const blob=await preparePhoto(file,opts);
       const name="shefa-"+file.name.replace(/\.[^.]+$/,"")+".jpg";
       studio.photos.push({name,blob,url:URL.createObjectURL(blob),source:file});
-    } catch { out.textContent=`לא הצלחנו לפתוח את ${file.name}`; }
+    } catch { progress(`לא הצלחנו לפתוח את ${file.name}`); }
   }
+  if (currentTab()==="writer") return renderWriter();
+  if (currentTab()!=="studio") return;
   renderStudio();
-  document.getElementById("studio-status").textContent=list.length?`${list.length} תמונות מוכנות עם לוגו ✓`:"";
+  progress(list.length?`${list.length} תמונות מוכנות עם לוגו ✓`:"");
 }
 
 // ---------------- copy from photos ----------------
@@ -270,8 +274,10 @@ const fieldVal=name=>view.querySelector(`[name="${name}"]`)?.value??"";
 
 function renderWriter() {
   const photos=studio.photos;
+  // Adding photos redraws the page: keep what was already typed.
+  const typed=document.getElementById("writer-out")?[...view.querySelectorAll(".scout-fields [name]")].map(f=>[f.name,f.value]):[];
   view.innerHTML=`<h1>תיאור לפרסום לפי התמונות</h1>
-  <p>ה-AI מסתכל על התמונות, מוצא את היתרונות שרואים בהן (אור, מרחב, מטבח, מרפסת, גימור, נוף), ואז כותב תיאור לפרסום יחד עם הפרטים שתמלאו. אפשר לתקן את רשימת היתרונות ולכתוב מחדש.</p>
+  <p>ה-AI מסתכל על התמונות, מוצא את היתרונות שרואים בהן (אור, מרחב, מטבח, מרפסת, גימור, נוף), ואז כותב תיאור לפרסום יחד עם הפרטים שתמלאו, שם השכונה ויתרונותיה מתוך המפה. אפשר לתקן את רשימת היתרונות ולכתוב מחדש.</p>
   <label class="scout-drop" tabindex="0"><input type="file" accept="image/*" multiple hidden name="files"><b>📷 ${photos.length?`${photos.length} תמונות נבחרו · להוספה לחצו כאן`:"בחירת תמונות של הנכס"}</b><span>עד 6 תמונות נשלחות לניתוח</span></label>
   <div class="studio-grid small">${photos.slice(0,6).map(p=>`<figure><img src="${p.url}" alt=""></figure>`).join("")}</div>
   <div class="scout-fields">
@@ -287,9 +293,11 @@ function renderWriter() {
     <label class="field"><span>לאן</span><select name="channel"><option value="marketplace">יד2 / מודעה</option><option value="facebook">פייסבוק</option><option value="instagram">אינסטגרם</option><option value="whatsapp">WhatsApp</option><option value="site">אתר המשרד</option></select></label>
     <label class="field"><span>טון</span><select name="tone"><option value="warm">חם ומזמין</option><option value="luxury">יוקרתי</option><option value="investor">למשקיעים</option><option value="urgent">הזדמנות</option></select></label>
   </div>
+  <div id="writer-hood"></div>
   <div class="office-actions"><button class="button primary" type="button" data-write="photos" ${photos.length?"":"disabled"}>✨ ניתוח התמונות וכתיבת תיאור</button></div>
   <p class="office-small" id="writer-status" role="status" aria-live="polite"></p>
   <div id="writer-out"></div>`;
+  for (const [name,value] of typed) view.querySelector(`.scout-fields [name="${name}"]`).value=value;
   renderWriterOut();
 }
 function renderWriterOut() {
@@ -307,8 +315,10 @@ async function write(fromPhotos) {
     floor:fieldVal("floor"),price:fieldVal("price").replace(/\D/g,""),notes:fieldVal("notes"),channel:fieldVal("channel"),tone:fieldVal("tone")};
   if (fromPhotos) { out.textContent="מכין תמונות לניתוח…"; body.images=await Promise.all(studio.photos.slice(0,6).map(p=>small(p.source||p.blob))); }
   else body.features=view.querySelector("[name=features]")?.value||writer.features;
-  out.textContent=fromPhotos?"ה-AI מסתכל על התמונות וכותב… (עד דקה)":"כותב מחדש…";
+  out.textContent="אוסף את יתרונות השכונה…";
   view.querySelectorAll("[data-write]").forEach(b=>b.disabled=true);
+  body.hoodFacts=await chosenFacts(document.getElementById("writer-hood"),body.town,body.neighborhood);
+  out.textContent=fromPhotos?"ה-AI מסתכל על התמונות וכותב… (עד דקה)":"כותב מחדש…";
   try {
     const r=await api("/api/office/scout/describe",body);
     writer.features=r.features; writer.result=r; out.textContent="מוכן ✓ עברו על הטקסט לפני פרסום.";
@@ -363,9 +373,9 @@ view.addEventListener("click",async event=>{
     } catch(error) { say(error.message,true); }
   }
 });
-view.addEventListener("change",event=>{ if (event.target.name==="files") addPhotos(event.target.files).then(()=>{ if (currentTab()==="writer") renderWriter(); }); });
+view.addEventListener("change",event=>{ if (event.target.name==="files") addPhotos(event.target.files); });
 view.addEventListener("dragover",event=>{ if (event.target.closest(".scout-drop")) event.preventDefault(); });
-view.addEventListener("drop",event=>{ if (!event.target.closest(".scout-drop")) return; event.preventDefault(); addPhotos(event.dataTransfer.files).then(()=>{ if (currentTab()==="writer") renderWriter(); }); });
+view.addEventListener("drop",event=>{ if (!event.target.closest(".scout-drop")) return; event.preventDefault(); addPhotos(event.dataTransfer.files); });
 view.addEventListener("keydown",event=>{ if (event.target.classList.contains("scout-drop")&&(event.key==="Enter"||event.key===" ")) { event.preventDefault(); event.target.querySelector("input").click(); } });
 
 // ---------------- tabs ----------------

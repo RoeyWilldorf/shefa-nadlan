@@ -1,8 +1,9 @@
 // Office page /office/photos: a folder per property. Every photo is enhanced and stamped with the
 // office logo in the browser, and only the finished picture is uploaded.
 import {brandCorners} from "./brand.mjs";
-import {renderPhoto,canvasJpeg} from "./photo-enhance.mjs?v=2";
+import {photoWithThumb} from "./photo-enhance.mjs?v=4";
 import {zipStore} from "./zip-store.mjs";
+import {socialPhoto,socialSizes} from "./social-size.mjs?v=1";
 
 const view=document.getElementById("photos-view");
 const status=document.getElementById("scout-status");
@@ -22,10 +23,11 @@ async function api(path="",method="GET",body) {
   return data;
 }
 
-let options={watermark:true,corner:"bottom-right"};
+let options={watermark:true,corner:"auto"};
+const corners={auto:"אוטומטי, לפי התמונה",...brandCorners};
 try { options={...options,...JSON.parse(localStorage.getItem(OPTIONS_KEY)||"{}")}; } catch {}
 
-let properties=[], current=null, selected=new Set(), failed=[], busy=false, shareFiles=null;
+let properties=[], current=null, selected=new Set(), failed=[], busy=false, shareFiles=null, format="";
 const propertyOptions=chosen=>`<option value="">ללא שיוך</option>`+properties.map(p=>`<option value="${esc(p.id)}" ${p.id===chosen?"selected":""}>${esc(p.title)} · ${esc(p.town)}</option>`).join("");
 
 // ---------------- all folders ----------------
@@ -59,7 +61,7 @@ function renderFolder() {
   <label class="scout-drop" tabindex="0"><input type="file" accept="image/*" multiple hidden name="files"><b>📷 הוספת תמונות</b><span>אפשר לבחור כמה בבת אחת או לגרור לכאן</span></label>
   <div class="scout-fields">
     <label class="office-check"><input type="checkbox" name="watermark" ${options.watermark?"checked":""}> לוגו שקוף גם במרכז התמונה (מקשה על חיתוך הלוגו)</label>
-    <label class="field"><span>מיקום הלוגו בפינה</span><select name="corner">${Object.entries(brandCorners).map(([k,v])=>`<option value="${k}" ${k===options.corner?"selected":""}>${v}</option>`).join("")}</select></label>
+    <label class="field"><span>מיקום הלוגו בפינה</span><select name="corner">${Object.entries(corners).map(([k,v])=>`<option value="${k}" ${k===options.corner?"selected":""}>${v}</option>`).join("")}</select></label>
   </div>
   <p class="office-small">ההגדרות חלות על תמונות חדשות. נשמרת רק התמונה עם הלוגו, לכן כדאי לשמור את המקור אצלכם.</p>
   <div id="upload-state">${uploadState()}</div>
@@ -74,7 +76,8 @@ function renderFolder() {
 const chosen=()=>selected.size?current.photos.filter(p=>selected.has(p.id)):current.photos;
 function bar() {
   const what=selected.size?`(${selected.size})`:"(הכל)";
-  return `<button class="button primary" type="button" data-act="zip">הורדה ${what}</button>
+  return `<label class="field"><span>מידה להורדה ולשיתוף</span><select name="format"><option value="">מקורית</option>${Object.entries(socialSizes).map(([k,v])=>`<option value="${k}" ${k===format?"selected":""}>${v.label} לפייסבוק ולאינסטגרם</option>`).join("")}</select></label>
+    <button class="button primary" type="button" data-act="zip">הורדה ${what}</button>
     ${navigator.canShare?`<button class="button outline" type="button" data-act="share">${shareFiles?"מוכן, לחצו לשיתוף":`שיתוף ${what}`}</button>`:""}
     <button class="button outline" type="button" data-act="publish">הוספה לנכס באתר ${what}</button>
     ${selected.size?`<button class="button outline danger" type="button" data-act="delete">מחיקה ${what}</button><button class="button outline" type="button" data-act="none">ביטול הבחירה</button>`:""}`;
@@ -83,18 +86,7 @@ const redrawBar=()=>{const node=document.getElementById("photo-bar");if(node)nod
 const uploadState=()=>failed.length?`<div class="photo-failed" role="alert"><b>${countText(failed.length)} לא ${failed.length===1?"נשמרה":"נשמרו"}:</b> ${failed.map(f=>`${esc(f.file.name)} (${esc(f.reason)})`).join(", ")}<div class="office-actions"><button class="button outline" type="button" data-act="retry">ניסיון נוסף</button></div></div>`:"";
 
 // ---------------- upload: enhance, stamp, save (one at a time, so a phone keeps up) ----------------
-async function finished(file) {
-  let canvas;
-  try { canvas=await renderPhoto(file,{corner:options.corner,scale:.15,watermark:options.watermark?.2:0}); }
-  catch { throw Error("הדפדפן לא מצליח לפתוח את הקובץ"); }
-  const photo=await canvasJpeg(canvas);
-  const small=document.createElement("canvas"), ratio=Math.min(1,440/Math.max(canvas.width,canvas.height));
-  small.width=Math.round(canvas.width*ratio); small.height=Math.round(canvas.height*ratio);
-  const ctx=small.getContext("2d"); ctx.imageSmoothingQuality="high"; ctx.drawImage(canvas,0,0,small.width,small.height);
-  const thumb=await canvasJpeg(small,.75);
-  canvas.width=small.width=0; // iPhone frees canvas memory only this way
-  return {photo,thumb};
-}
+const finished=file=>photoWithThumb(file,{corner:options.corner,scale:.15,watermark:options.watermark?.2:0});
 async function upload(files) {
   if (busy||!current) return;
   const folderId=current.folder.id, list=[...files];
@@ -132,7 +124,8 @@ async function loadFiles(photos) {
     say(`מכין ${i+1} מתוך ${photos.length}…`);
     const response=await fetch(fileUrl(p.id),{credentials:"same-origin"});
     if (!response.ok) throw Error("לא הצלחנו לטעון את אחת התמונות.");
-    files.push(new File([await response.blob()],`shefa-${String(i+1).padStart(2,"0")}.jpg`,{type:"image/jpeg"}));
+    const photo=await response.blob();
+    files.push(new File([format?await socialPhoto(photo,format):photo],`shefa-${format?`${format}-`:""}${String(i+1).padStart(2,"0")}.jpg`,{type:"image/jpeg"}));
   }
   say("");
   return files;
@@ -208,6 +201,7 @@ view.addEventListener("change",event=>{
   const {name,value,checked,dataset,form}=event.target;
   if (name==="files") { const files=[...event.target.files]; event.target.value=""; upload(files); }
   else if (name==="watermark"||name==="corner") { options[name]=name==="corner"?value:checked; try { localStorage.setItem(OPTIONS_KEY,JSON.stringify(options)); } catch {} }
+  else if (name==="format") { format=value; shareFiles=null; redrawBar(); }
   else if (dataset.pick) { selected[checked?"add":"delete"](dataset.pick); shareFiles=null; redrawBar(); }
   else if (name==="propertyId"&&form.id==="new-folder"&&value&&!form.elements.name.value.trim()) form.elements.name.value=properties.find(p=>p.id===value).title.slice(0,90);
 });
