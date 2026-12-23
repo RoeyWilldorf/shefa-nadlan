@@ -199,6 +199,7 @@ export async function answerThread(env,threadId,last,{origin,loadCatalog,now=()=
   }
 }
 
+const INSTANT_REPLY=12000;
 const OPT_OUT=/^[\s.!"'״׳]*(הסר|הסירו|תסירו|הסר אותי|להסיר|הסרה|stop|unsubscribe)[\s.!"'״׳]*$/i;
 export async function receive(env,body,{origin,loadCatalog,wait=3000,now=()=>new Date()}) {
   const db=env.DB, page=env.FB_APP_ID?await saved(env):null, todo=new Map();
@@ -211,6 +212,8 @@ export async function receive(env,body,{origin,loadCatalog,wait=3000,now=()=>new
     if (e.type==="in"&&e.channel==="messenger"&&!(await threadOf(db,e.channel,e.contact))?.name) e.name=await messengerName(env,page,e.contact);
     const thread=await openThread(db,e,at);
     if (!await addMessage(db,thread.id,e.type==="echo"?"office":"customer",e.text,e.id,at)) continue; // Meta delivers some events twice
+    // The Page's own instant reply (set in Meta Business Suite) comes back as an echo seconds after the customer wrote. Nobody took over.
+    if (e.type==="echo"&&e.channel==="messenger"&&thread.last_in_at&&Date.parse(at)-Date.parse(thread.last_in_at)<INSTANT_REPLY) continue;
     if (e.type==="echo") { await db.prepare("UPDATE office_threads SET mode='human',needs_person='' WHERE id=?").bind(thread.id).run(); todo.delete(thread.id); continue; }
     await db.prepare("UPDATE office_threads SET last_in_at=? WHERE id=?").bind(at,thread.id).run();
     if (OPT_OUT.test(e.text)) {
