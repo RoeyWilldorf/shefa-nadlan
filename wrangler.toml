@@ -38,7 +38,7 @@ binding = "AI"
 NOTIFY_EMAIL = "roivil13@gmail.com"
 SITE_ORIGIN = "https://shefa-nadlan.roivil13.workers.dev"
 
-# Scheduled jobs (also set in the Cloudflare dashboard): every 30 minutes - reminders about unanswered
+# Scheduled jobs (also set in the Cloudflare dashboard): every 30 minutes - the daily backup (first run of the day), reminders about unanswered
 # website leads and a scan of private (no-broker) listings on Yad2; every morning at 05:00 UTC
 # (07:00 winter / 08:00 summer in Israel) - the new private listings report; Sunday 05:00 UTC - weekly report.
 [triggers]

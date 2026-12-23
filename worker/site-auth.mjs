@@ -24,6 +24,7 @@ import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scou
 import {describeFromPhotos} from "./site-describe.mjs";
 import {officeChat,chatPage} from "./office-chat.mjs";
 import {photoFolders,photosPage} from "./photo-folders.mjs";
+import {dailyBackup,backupAlert,officeBackups} from "./daily-backup.mjs";
 import {officeTeam,teamPage,webhook,morningTeam,answerForgotten} from "./office-team.mjs";
 import {connectPage} from "./meta-messages.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
@@ -350,6 +351,11 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       if (!env.DB) return new Response(JSON.stringify({error:"מסד הנתונים לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
       return officeChat(request,env,ctx,path);
     }
+    // The automatic daily backups: list, download, restore.
+    if (path==="/api/office/backups"||path.startsWith("/api/office/backups/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      return officeBackups(request,env,path);
+    }
     // Photo folders: a folder per property, photos already enhanced and stamped with the logo.
     if ((path==="/office/photos"||path==="/office/photos/")&&(method==="GET"||method==="HEAD")) {
       if (!owner) return redirect("/login");
@@ -473,11 +479,13 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
     const origin=env.SITE_ORIGIN||"https://shefa-nadlan.roivil13.workers.dev";
     const loadCatalog=()=>worker.fetch(new Request(`${origin}/api/catalog`),env,ctx);
     if (event.cron===SCOUT_DAILY_CRON) {
+      await backupAlert(env,origin).catch(error=>console.error("backup_alert_failed",error?.message));
       await morningReport(env,origin).catch(error=>console.error("report_failed",error?.message));
       if (env.DB) await morningTeam(env,origin);
     }
     else if (isWeekly(event.cron)) await weeklyReport(env,origin,loadCatalog,slugTowns);
     else {
+      await dailyBackup(env).catch(error=>console.error("backup_failed",error?.message));
       await remindLeads(env,origin).catch(error=>console.error("reminders_failed",error?.message));
       if (env.DB) await answerForgotten(env,{origin,loadCatalog}).catch(error=>console.error("answers_failed",error?.message));
       const scan=await scanListings(env).catch(error=>({ok:false,error:error?.message}));

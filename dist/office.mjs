@@ -13,7 +13,7 @@ const dialog=byId("office-dialog");
 const edit=byId("edit-body");
 const currency=new Intl.NumberFormat("he-IL");
 const time=new Intl.DateTimeFormat("he-IL",{dateStyle:"short",timeStyle:"short",timeZone:"Asia/Jerusalem"});
-const pageNames={dashboard:"סקירה",properties:"נכסים",leads:"לידים ולקוחות",work:"משימות וסיורים",deals:"עסקאות ועמלות",marketing:"סטודיו שיווק",stats:"סטטיסטיקת אתר","visit-forms":"טופסי תיווך",prospects:"שפע מודיעין"};
+const pageNames={dashboard:"סקירה",properties:"נכסים",leads:"לידים ולקוחות",work:"משימות וסיורים",deals:"עסקאות ועמלות",marketing:"סטודיו שיווק",stats:"סטטיסטיקת אתר","visit-forms":"טופסי תיווך",prospects:"שפע מודיעין",backups:"גיבויים"};
 const safe=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt=value=>value?`<bdi>${currency.format(value)} ₪</bdi>`:"";
 const stamp=value=>value?time.format(new Date(value)):"";
@@ -77,8 +77,38 @@ function render() {
     ops.mountLedger(byId("deals-office"));
     return;
   }
+  if(page==="backups"){view.innerHTML='<div id="backups-body"><p>טוען נתונים…</p></div>';loadBackups();return;}
   if(page==="stats"){view.innerHTML=statsShell();loadStats(30);return;}
   view.innerHTML={dashboard,properties:propertiesPage,leads:leadsPage,work:workPage,marketing:marketingPage,"visit-forms":visitFormsPage}[page]();
+}
+// ---- Automatic daily backups ----
+async function loadBackups() {
+  const box=byId("backups-body");
+  try {
+    const {backups,keepDays,today}=await api("backups");
+    if(!box.isConnected) return;
+    const daily=backups.some(b=>b.name===today);
+    box.innerHTML=`<div class="office-view-head"><p>כל לילה נשמר לבד עותק של הלקוחות, הנכסים, המשימות והעסקאות, ל-${keepDays} ימים. קובצי התמונות והמסמכים עצמם לא כלולים בגיבוי. הקבצים שמורדים מכאן מכילים פרטים אישיים של לקוחות, לכן שמרו אותם במקום פרטי.</p>
+      <a class="button outline" href="/api/office/backup">הורדת עותק של עכשיו</a></div>
+      ${daily?"":'<p class="office-error">הגיבוי של היום עדיין לא נשמר. המערכת מנסה שוב כל חצי שעה.</p>'}
+      ${backups.length?backups.map(b=>listLine(`${b.name.includes("before")?"לפני שחזור · ":""}${stamp(b.at)}`,`${b.properties} נכסים · ${b.clients} לקוחות · ${b.leads} פניות`,
+        actionRow(`<a class="button outline" href="/api/office/backups/${b.name}">הורדה</a>`+button("ask-restore","שחזור",b.name)))).join(""):empty("עדיין אין גיבויים.")}`;
+  } catch(problem) {if(box.isConnected) box.innerHTML=`<p class="office-error">${safe(problem.message)}</p>`;}
+}
+function askRestore(name,trigger) {
+  const when=name.slice(0,10).split("-").reverse().join(".");
+  showEdit(`שחזור מהגיבוי של ${when}`,`<p>לקוחות, נכסים, משימות ועסקאות שהיו בגיבוי יחזרו לפרטים שהיו להם אז, כולל המחיר והסטטוס של נכסים שמוצגים באתר. מה שנוסף אחרי הגיבוי נשאר.</p>
+    <p>לפני השחזור נשמר עותק של המצב הנוכחי, כך שאפשר לחזור אליו.</p><p class="office-error" role="alert" hidden></p>
+    ${actionRow(button("restore-backup","שחזור",name,"primary")+'<button type="button" class="button outline" data-dismiss>ביטול</button>')}`,trigger);
+}
+async function restoreBackup(name,trigger) {
+  const note=edit.querySelector(".office-error");
+  trigger.disabled=true;note.hidden=true;
+  try {
+    const {restored}=await api(`backups/${name}/restore`,{method:"POST"});
+    dialog.close();
+    await refresh(restored?`השחזור הושלם. ${restored} רשומות חזרו לפרטים מהגיבוי.`:"השחזור הושלם. לא היו הבדלים מהגיבוי.");
+  } catch(problem) {note.textContent=problem.message;note.hidden=false;trigger.disabled=false;}
 }
 // ---- Site statistics (page views, top pages, traffic sources) ----
 function statsShell() {
@@ -587,6 +617,8 @@ document.addEventListener("click",async event=>{
   const {action,id}=target.dataset;
   try {
     if(action.startsWith("edit-")) editable(action.slice(5),id,target);
+    if(action==="ask-restore") askRestore(id,target);
+    if(action==="restore-backup") await restoreBackup(id,target);
     if(action==="duplicate-property") editable("property",id,target,true);
     if(action==="property-files") await files(id,target);
     if(action==="property-history") await ops.propertyHistory(id,target,propertyStates);
