@@ -7,7 +7,7 @@ const today=()=>new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",
 const say=(text,error=false)=>{status.textContent=text;status.classList.toggle("scout-error",error);};
 const opt=(value,label,current)=>`<option value="${e(value)}"${String(value)===String(current)?" selected":""}>${e(label)}</option>`;
 const field=(name,label,value="",attrs="")=>`<label class="field"><span>${label}</span><input name="${name}" value="${e(value)}" ${attrs}></label>`;
-let data, draft, sent=null;
+let data, draft, sent=null, find="";
 // Suggested encryption key: made in this browser, stays the same until the page is reloaded.
 const newKey=Array.from(crypto.getRandomValues(new Uint8Array(32)),n=>n.toString(16).padStart(2,"0")).join("");
 
@@ -30,7 +30,7 @@ function waLink(r) {
 
 // ---------- new document ----------
 function startDraft(kind,{propertyId="",leadId=""}={}) {
-  draft={kind,properties:[],signers:[{name:"",phone:""}],leadId:"",broker:0,wantExclusive:false,exclusive:{end:"",actions:["digital","visits"]},test:false,address:{},fee:{}};
+  draft={kind,properties:[],signers:[{name:"",phone:""}],leadId:"",broker:0,wantExclusive:false,exclusive:{end:"",actions:["digital","visits"]},test:false,address:{},notes:{},fee:{}};
   if (propertyId&&property(propertyId)) pickProperty(propertyId);
   if (leadId) pickLead(leadId);
 }
@@ -66,6 +66,7 @@ function newPage() {
   view.innerHTML=`${chooser}<form class="sign-box" novalidate><h2>${e(spec.title)}</h2>
     ${draft.properties.map(id=>{const p=property(id);return `<div class="sign-prop"><header><strong>${e(p.title)} · ${e(p.town)} · ${nis(p.price)} ₪</strong><button type="button" class="button outline" data-remove="${id}" aria-label="הסרת ${e(p.title)}">הסרה</button></header>
       <div class="scout-fields"><label class="field wide"><span>כתובת הנכס כפי שתופיע במסמך${owner?"":" (הלקוח רואה אותה לפני החתימה)"}</span><input name="address" data-id="${id}" maxlength="200" required value="${e(draft.address[id])}"></label>
+      ${owner?`<label class="field wide"><span>הערות שיופיעו במסמך, למשל גוש וחלקה, ריהוט או מפתח (רשות)</span><input name="notes" data-id="${id}" maxlength="600" value="${e(draft.notes[id])}"></label>`:""}
       ${draft.kind==="exclusive"?"":feeFields(id,draft.fee[id],p.deal==="rent")}</div></div>`;}).join("")}
     ${owner&&draft.properties.length?"":`<label class="field wide"><span>${draft.properties.length?"הוספת נכס נוסף":"בחירת נכס"}</span><select name="add-property">${opt("",choices.length?"בחרו נכס":"אין נכסים מתאימים. מוסיפים נכס במסך הנכסים",'')}${choices.map(p=>opt(p.id,`${p.title} · ${p.town} · ${nis(p.price)} ₪`,"")).join("")}</select></label>`}
     ${owner?"":`<label class="field wide"><span>לקוח קיים (רשות)</span><select name="lead">${opt("","לקוח חדש",draft.leadId)}${data.leads.map(l=>opt(l.id,`${l.name} · ${l.phone}`,draft.leadId)).join("")}</select></label>`}
@@ -87,14 +88,23 @@ const linkActions=r=>`<div class="office-actions"><a class="button primary" href
   <button class="button outline" type="button" data-copy="${e(r.token)}">העתקת קישור</button><a class="button outline" href="/sign/${e(r.token)}" target="_blank" rel="noopener">חתימה כאן</a></div>`;
 
 // ---------- documents ----------
+// The screen loads the last 100 documents; an older one is fetched by its running number.
+let lookup;
+async function findNumber() {
+  const {requests}=await api(`/number/${find.trim()}`).catch(()=>({requests:[]}));
+  const extra=requests.filter(r=>!data.requests.some(x=>x.id===r.id));
+  if (!extra.length||currentTab()!=="documents") return;
+  data.requests.push(...extra); documentsPage(); view.querySelector("[name=find]").focus();
+}
 function documentsPage() {
   const stateOf=r=>r.status==="signed"?["signed",`נחתם ${when(r.signedAt)}`]:r.status==="cancelled"?["","בוטל"]:r.status==="expired"?["","פג תוקף"]:r.openedAt?["opened",`נפתח ${when(r.openedAt)}, טרם נחתם`]:["","נוצר, טרם נפתח"];
   const line=r=>{const [cls,text]=stateOf(r);return `<div class="sign-row"><div><p><strong>${e(r.name)}</strong>${r.phone?` · <bdi>${e(r.phone)}</bdi>`:""} <span class="sign-badge ${cls}">${text}</span>${r.test?' <span class="sign-badge trial">ניסיון</span>':""}</p>
-    <p>${e(r.title)} · ${e(r.properties.join(", "))}</p><p class="office-small">אסמכתה <bdi>${e(r.reference)}</bdi> · הוכן ${when(r.createdAt)}${r.endsOn?` · בלעדיות עד ${r.endsOn.split("-").reverse().join(".")}`:""}</p></div>
+    ${r.numberText?`<p><strong>${e(r.numberText)}</strong></p>`:""}<p>${e(r.title)} · ${e(r.properties.join(", "))}</p><p class="office-small">אסמכתה <bdi>${e(r.reference)}</bdi> · הוכן ${when(r.createdAt)}${r.endsOn?` · בלעדיות עד ${r.endsOn.split("-").reverse().join(".")}`:""}</p></div>
     ${r.status==="signed"?`<div class="office-actions"><a class="button outline" href="/api/office/signing/doc/${r.id}" target="_blank" rel="noopener">צפייה</a><a class="button outline" href="/api/office/signing/doc/${r.id}?format=pdf">PDF</a></div>`
       :r.token?`<div>${linkActions(r)}<button class="button outline" type="button" data-cancel="${r.id}">ביטול המסמך</button></div>`:""}</div>`;};
   const group=(title,list,none)=>`<section class="sign-box"><h2>${title} (${list.length})</h2>${list.map(line).join("")||`<p>${none}</p>`}</section>`;
-  view.innerHTML=group("ממתינים לחתימה",data.requests.filter(r=>r.status==="sent"),"אין מסמכים שממתינים.")+group("נחתמו",data.requests.filter(r=>r.status==="signed"),"עוד לא נחתמו מסמכים.")+
+  const found=r=>[r.number,String(r.number??"").padStart(5,"0"),r.name,r.phone,...r.properties].some(x=>String(x??"").includes(find.trim()));
+  view.innerHTML=group("ממתינים לחתימה",data.requests.filter(r=>r.status==="sent"),"אין מסמכים שממתינים.")+`<label class="field wide"><span>חיפוש לפי מספר סידורי, שם או נכס</span><input type="search" name="find" value="${e(find)}"></label>`+group("נחתמו",data.requests.filter(r=>r.status==="signed"&&found(r)),find?"לא נמצא מסמך מתאים.":"עוד לא נחתמו מסמכים.")+
     group("בוטלו או פג תוקפם",data.requests.filter(r=>["cancelled","expired"].includes(r.status)),"אין.");
 }
 
@@ -110,6 +120,7 @@ function settingsPage() {
     <p class="office-small">מתווך בלי מספר זהות לא יישמר ולא יופיע לבחירה.</p>
     <h2>עמלות ברירת מחדל</h2><p class="office-small">אפשר לשנות עמלה בכל מסמך לפני השליחה.</p>
     ${Object.entries(feeLabels).map(([kind,label])=>`<fieldset data-fee="${kind}"><legend>${label}</legend><div class="scout-fields">${feeFields(kind,fees()[kind],["landlord","renter"].includes(kind))}</div></fieldset>`).join("")}
+    <h2>מספור לתיוק</h2><p class="office-small">כל מסמך מקבל מספר ברגע החתימה, בלי דילוגים, והמספר מודפס על כל עמוד. לכל סוג יש רצף משלו. אפשר לקבוע מאיזה מספר להתחיל. מספר שכבר ניתן לא חוזר.</p><div class="scout-fields">${Object.entries(data.books).map(([book,label])=>field(`start-${book}`,label,s?.starts?.[book]??data.defaults.firstNumber,'type="number" min="1" max="999999" dir="ltr"')).join("")}</div>
     <h2>נוסחי המסמכים</h2><p class="office-small">כל שורה היא סעיף. פרטי הצדדים, הנכסים, העמלות והבלעדיות נוספים לבד. שינוי חל על מסמכים חדשים בלבד.</p>
     ${Object.entries(data.kinds).map(([kind,k])=>`<label class="field wide"><span>${e(k.title)}</span><textarea name="text-${kind}" maxlength="6000">${e(s?.texts?.[kind]||data.defaults.texts[kind])}</textarea></label>`).join("")}
     <div class="office-actions"><button class="button primary" type="submit">שמירה</button><button class="button outline" type="button" data-copy-texts>העתקת כל הנוסחים לעורך דין</button></div></form>`;
@@ -141,8 +152,10 @@ const copyText=(text,message)=>navigator.clipboard.writeText(text).then(()=>say(
 
 view.addEventListener("input",event=>{
   const t=event.target, id=t.dataset.id;
+  if (t.name==="find") { find=t.value; clearTimeout(lookup); if (/^\d{1,6}$/.test(find.trim())) lookup=setTimeout(findNumber,350); const at=t.selectionStart; documentsPage(); const box=view.querySelector("[name=find]"); box.focus(); box.setSelectionRange(at,at); return; }
   if (!t.closest("form")||t.closest("[data-settings]")||!draft) return;
   if (t.name==="address") draft.address[id]=t.value;
+  else if (t.name==="notes") draft.notes[id]=t.value;
   else if (t.name?.startsWith("fee-")) draft.fee[id][t.name.slice(4)]=t.value;
   else if (t.name==="signer-name") draft.signers[t.dataset.i].name=t.value;
   else if (t.name==="signer-phone") draft.signers[t.dataset.i].phone=t.value;
@@ -188,12 +201,13 @@ view.addEventListener("submit",async event=>{
       const brokers=[...form.querySelectorAll("[data-broker]")].map(box=>Object.fromEntries(["name","identity","license","phone","address"].map(k=>[k,read(box,k)]))).filter(b=>b.identity.trim());
       if (!brokers.length) throw Error("יש למלא מספר זהות של מתווך אחד לפחות.");
       await api("/settings","PUT",{brokers,fees:Object.fromEntries([...form.querySelectorAll("[data-fee]")].map(box=>[box.dataset.fee,{amount:read(box,"fee-amount"),mode:read(box,"fee-mode"),vat:read(box,"fee-vat")}])),
+        starts:Object.fromEntries(Object.keys(data.books).map(book=>[book,Number(read(form,`start-${book}`))])),
         texts:Object.fromEntries(Object.keys(data.kinds).map(kind=>[kind,read(form,`text-${kind}`)]))});
       await load(); show(); say("ההגדרות נשמרו.");
       return;
     }
     const result=await api("/requests","POST",{kind:draft.kind,test:draft.test,broker:draft.broker,leadId:draft.leadId,signers:draft.signers,
-      properties:draft.properties.map(id=>({id,address:draft.address[id],fee:draft.fee[id]})),exclusive:draft.kind==="exclusive"||draft.wantExclusive?draft.exclusive:null});
+      properties:draft.properties.map(id=>({id,address:draft.address[id],notes:draft.notes[id],fee:draft.fee[id]})),exclusive:draft.kind==="exclusive"||draft.wantExclusive?draft.exclusive:null});
     await load();
     sent=result.links.map(link=>data.requests.find(r=>r.id===link.id)); draft=null;
     newPage(); say(""); view.querySelector("[data-sent]").scrollIntoView({block:"center"});

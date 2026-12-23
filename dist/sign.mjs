@@ -73,7 +73,7 @@ function documentPage(doc) {
       <button class="button outline" type="button" data-clear>ניקוי החתימה</button>
       <details class="sign-typed"><summary>אי אפשר לחתום באצבע? חתימה בהקלדת השם</summary>${field("typed","השם המלא, כפי שמופיע למעלה",'maxlength="60" autocomplete="off"')}</details>
       ${check("explained","המסמך הוסבר לי בשפה המובנת לי, והייתה לי אפשרות לשאול שאלות.")}
-      ${check("accepted",doc.exclusive?"קראתי את הסכם הבלעדיות, כולל תאריך הסיום ופעולות השיווק, ואני מסכים או מסכימה לתנאיו.":"קראתי את המסמך, כולל דמי התיווך, ואני מסכים או מסכימה לתנאיו.")}
+      ${check("accepted",doc.exclusive?"קראתי את מסמך הבלעדיות, כולל תאריך הסיום ופעולות השיווק, ואני מסכים או מסכימה לתנאיו.":"קראתי את המסמך, כולל דמי התיווך, ואני מסכים או מסכימה לתנאיו.")}
       ${check("privacy","אני מאשר או מאשרת את השימוש בפרטים כפי שמפורט במסמך.")}
       <p class="visit-error" data-error role="alert" tabindex="-1" hidden></p>
       <div class="visit-actions"><button class="button primary" type="submit">חתימה על המסמך</button></div></form>`);
@@ -101,8 +101,8 @@ function donePage(result) {
   const copy=`/sign/${token}/copy`;
   present(`<section class="visit-panel">${heading("המסמך נחתם")}<p>${e(result.title)} · אסמכתה <bdi>${e(result.reference)}</bdi></p>${result.test?trial:""}
     ${result.copy?`<p>העותק זמין בקישור הזה במשך ${result.copyDays} יום. מומלץ לשמור אותו עכשיו.</p>`:"<p>לקבלת עותק נוסף אפשר לפנות למשרד.</p>"}
-    ${result.next?'<p class="visit-notice"><strong>נשאר מסמך נפרד אחד לחתימה: הסכם הבלעדיות.</strong></p>':""}
-    <div class="visit-actions">${result.next?`<a class="button primary" href="/sign/${e(result.next)}">המשך להסכם הבלעדיות</a>`:""}
+    ${result.next?'<p class="visit-notice"><strong>נשאר מסמך נפרד אחד לחתימה: הבלעדיות.</strong></p>':""}
+    <div class="visit-actions">${result.next?`<a class="button primary" href="/sign/${e(result.next)}">המשך למסמך הבלעדיות</a>`:""}
     ${result.copy?`<a class="button ${result.next?"outline":"primary"}" href="${copy}?format=pdf">הורדת עותק PDF</a><a class="button outline" href="${copy}">קריאת העותק</a>`:""}</div></section>`);
 }
 try {

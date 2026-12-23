@@ -67,7 +67,7 @@ test("seller signs the order and then the separate exclusivity agreement",async(
   const exclusive={end:inDays(90),actions:["sign","digital"]};
   await o.request(seller(id,{exclusive:{...exclusive,actions:["sign"]}}),400);
   await o.request(seller(id,{exclusive:{...exclusive,end:inDays(200)}}),400);
-  const {links}=await o.request(seller(id,{exclusive}));
+  const {links}=await o.request(seller(id,{exclusive,properties:[{id,address:"הרצל 1, דירה 4",fee,notes:"גוש 1"}]}));
   assert.equal(links.length,1);
   const [{token,id:docId}]=links;
   const page=await o.raw(`/sign/${token}`);
@@ -85,10 +85,11 @@ test("seller signs the order and then the separate exclusivity agreement",async(
   const results=await Promise.all([o.sign(token,body,{"cf-connecting-ip":"203.0.113.7","user-agent":"TestPhone"}),o.sign(token,body)]);
   assert.equal(results.filter(r=>r.status===201).length,1);
   const signed=await results.find(r=>r.status===201).json();
+  assert.equal(signed.reference,"טופס בעלי הנכס מס׳ 00001");
   assert.ok(signed.next);
   assert.equal((await o.open(token)).status,"signed");
   const second=await o.open(signed.next);
-  assert.equal(second.exclusive,true);assert.match(JSON.stringify(second.sections),/הצבת שלט/);assert.doesNotMatch(JSON.stringify(second.sections),/דמי תיווך 2%/);
+  assert.equal(second.exclusive,true);assert.match(JSON.stringify(second.sections),/באמצעות שילוט על הנכס/);assert.match(JSON.stringify(second.sections),/4 חדרים.*הערות: גוש 1/);assert.doesNotMatch(JSON.stringify(second.sections),/דמי תיווך 2%/);
   const last=await o.sign(signed.next,{...person,strokes:[],typed:person.name,...agreed});
   assert.equal(last.status,201);assert.equal((await last.json()).next,null);
   assert.equal((await o.open(token)).next,null);
@@ -104,6 +105,25 @@ test("seller signs the order and then the separate exclusivity agreement",async(
   await o.env.DB.prepare("UPDATE office_sign_requests SET signed_at=? WHERE id=?").bind(new Date(Date.now()-40*86400000).toISOString(),docId).run();
   assert.equal((await o.raw(`/sign/${token}/copy`)).status,404,"the public copy closes after 30 days");
   assert.equal((await o.call(`/api/office/signing/doc/${docId}`)).status,200);
+});
+
+test("signed forms get a running number per binder, without gaps, printed on every page",async()=>{
+  const o=await office(), id=await o.property();
+  assert.equal((await o.settings({starts:{owner:0}})).status,400);
+  await o.settings({starts:{owner:100,exclusive:43}});
+  const make=async over=>(await o.request(seller(id,over))).links[0];
+  const cancelled=await make(), trial=await make({test:true}), a=await make(), b=await make(), c=await make({kind:"exclusive",exclusive:{end:inDays(60),actions:["sign","digital"]}});
+  await o.json(`/api/office/signing/requests/${cancelled.id}`,"PUT",{action:"cancel"});
+  const body={...person,strokes,...agreed};
+  const done=await Promise.all([trial,a,b,c].map(async l=>(await (await o.sign(l.token,body)).json()).reference));
+  assert.match(done[0],/^HT-/);assert.deepEqual(done.slice(1,3).sort(),["טופס בעלי הנכס מס׳ 00100","טופס בעלי הנכס מס׳ 00101"]);assert.equal(done[3],"הזמנה בבלעדיות מס׳ 00043");
+  await o.settings({starts:{owner:50}});
+  const next=await make();
+  assert.equal((await (await o.sign(next.token,body)).json()).reference,"טופס בעלי הנכס מס׳ 00102","a number is never reused");
+  assert.deepEqual((await o.json("/api/office/signing/number/00102")).requests.map(r=>r.id),[next.id]);
+  const pdf=await o.call(`/api/office/signing/doc/${next.id}?format=pdf`);
+  assert.match(pdf.headers.get("content-disposition"),/owner-00102\.pdf/);
+  assert.match(await (await o.call(`/api/office/signing/doc/${next.id}`)).text(),/טופס בעלי הנכס מס׳ 00102/);
 });
 
 test("changed wording applies to new documents only; cancelled, expired and unknown links are closed",async()=>{

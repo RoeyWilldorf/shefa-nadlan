@@ -44,7 +44,7 @@ export const strokePath=strokes=>strokes.map(points=>{
   for(let i=0;i<points.length;i+=2) path+=(i?"L":"M")+points[i]+" "+points[i+1]+" ";
   return points.length===2?path+"l0.1 0":path.trim();
 }).join(" ");
-export async function renderBrokeragePdf({title,reference,createdAt,draft,draftNote="חתימה דיגיטלית אינה פעילה במסמך זה",sections,signature},assets) {
+export async function renderBrokeragePdf({title,reference,createdAt,draft,draftNote="חתימה דיגיטלית אינה פעילה במסמך זה",sections,signature,pageLabel},assets) {
   const pdf=await PDFDocument.create();
   const context=pdf.context;
   const object=value=>context.obj(value);
@@ -93,7 +93,7 @@ export async function renderBrokeragePdf({title,reference,createdAt,draft,draftN
     page.drawLine({start:{x:margin,y:height-97},end:{x:width-margin,y:height-97},color:gold,thickness:1});
     page.pushOperators(PDFOperator.of("EMC",[]));
     draw(page,"שפע נדל״ן",height-49,14,navy);
-    draw(page,(draft?"טיוטה לעיון · ":"אסמכתה ")+reference,height-70,10,gray);
+    draw(page,pageLabel||(draft?"טיוטה לעיון · ":"אסמכתה ")+reference,height-70,pageLabel?12:10,pageLabel?navy:gray);
     y=height-122;
   }
   function text(value,size=11,color=gray,role="P"){

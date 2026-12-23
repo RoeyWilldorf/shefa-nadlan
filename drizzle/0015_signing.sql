@@ -18,8 +18,12 @@ CREATE TABLE IF NOT EXISTS office_sign_requests (
   expires_at TEXT NOT NULL,
   opened_at TEXT,
   signed_at TEXT,
-  ends_on TEXT
+  ends_on TEXT,
+  book TEXT NOT NULL CHECK (book IN ('owner','exclusive','client')),
+  number INTEGER
 );
+--> statement-breakpoint
+CREATE UNIQUE INDEX IF NOT EXISTS sign_book_number ON office_sign_requests(book,number);
 --> statement-breakpoint
 CREATE TABLE IF NOT EXISTS office_sign_items (
   request_id TEXT NOT NULL REFERENCES office_sign_requests(id),
