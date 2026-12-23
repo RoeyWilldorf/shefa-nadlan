@@ -10,6 +10,7 @@ import {makeWorker} from "../worker/index.mjs";
 import {withSiteAuth} from "../worker/site-auth.mjs";
 import {MAX_PHOTOS} from "../worker/photo-folders.mjs";
 import {liftShadows,calmCorner,fitScale} from "../dist/photo-enhance.mjs";
+import {socialLayout,socialSizes} from "../dist/social-size.mjs";
 import {zipStore} from "../dist/zip-store.mjs";
 
 const origin="https://shefa.example";
@@ -111,4 +112,12 @@ test("the logo goes to the calm corner, and grows on a panorama",()=>{
   assert.equal(calmCorner(photo((x,y)=>y>75),width,height),"top-right");
   assert.equal(calmCorner(photo((x,y)=>x>100),width,height),"bottom-left");
   assert.equal(fitScale(1200,800,.15),.15);assert.ok(fitScale(3000,800,.15)>.2);assert.ok(fitScale(9000,800,.15)<=.24);
+});
+
+test("social sizes keep the whole photo inside the part the apps leave visible",()=>{
+  for (const [w,h] of [[2000,1500],[1500,2000],[2000,600],[600,2000],[1000,1000]]) for (const [format,size] of Object.entries(socialSizes)) {
+    const box=socialLayout(w,h,format);
+    assert.ok(Math.abs(box.w/box.h-w/h)<.02*w/h,"not stretched");
+    assert.ok(box.x>=36&&box.x+box.w<=size.width-36&&box.y>=size.top&&box.y+box.h+box.strip<=size.height-size.bottom,`${format} ${w}x${h}`);
+  }
 });

@@ -3,6 +3,7 @@
 import {brandCorners} from "./brand.mjs";
 import {photoWithThumb} from "./photo-enhance.mjs?v=4";
 import {zipStore} from "./zip-store.mjs";
+import {socialPhoto,socialSizes} from "./social-size.mjs?v=1";
 
 const view=document.getElementById("photos-view");
 const status=document.getElementById("scout-status");
@@ -26,7 +27,7 @@ let options={watermark:true,corner:"auto"};
 const corners={auto:"אוטומטי, לפי התמונה",...brandCorners};
 try { options={...options,...JSON.parse(localStorage.getItem(OPTIONS_KEY)||"{}")}; } catch {}
 
-let properties=[], current=null, selected=new Set(), failed=[], busy=false, shareFiles=null;
+let properties=[], current=null, selected=new Set(), failed=[], busy=false, shareFiles=null, format="";
 const propertyOptions=chosen=>`<option value="">ללא שיוך</option>`+properties.map(p=>`<option value="${esc(p.id)}" ${p.id===chosen?"selected":""}>${esc(p.title)} · ${esc(p.town)}</option>`).join("");
 
 // ---------------- all folders ----------------
@@ -75,7 +76,8 @@ function renderFolder() {
 const chosen=()=>selected.size?current.photos.filter(p=>selected.has(p.id)):current.photos;
 function bar() {
   const what=selected.size?`(${selected.size})`:"(הכל)";
-  return `<button class="button primary" type="button" data-act="zip">הורדה ${what}</button>
+  return `<label class="field"><span>מידה להורדה ולשיתוף</span><select name="format"><option value="">מקורית</option>${Object.entries(socialSizes).map(([k,v])=>`<option value="${k}" ${k===format?"selected":""}>${v.label} לפייסבוק ולאינסטגרם</option>`).join("")}</select></label>
+    <button class="button primary" type="button" data-act="zip">הורדה ${what}</button>
     ${navigator.canShare?`<button class="button outline" type="button" data-act="share">${shareFiles?"מוכן, לחצו לשיתוף":`שיתוף ${what}`}</button>`:""}
     <button class="button outline" type="button" data-act="publish">הוספה לנכס באתר ${what}</button>
     ${selected.size?`<button class="button outline danger" type="button" data-act="delete">מחיקה ${what}</button><button class="button outline" type="button" data-act="none">ביטול הבחירה</button>`:""}`;
@@ -122,7 +124,8 @@ async function loadFiles(photos) {
     say(`מכין ${i+1} מתוך ${photos.length}…`);
     const response=await fetch(fileUrl(p.id),{credentials:"same-origin"});
     if (!response.ok) throw Error("לא הצלחנו לטעון את אחת התמונות.");
-    files.push(new File([await response.blob()],`shefa-${String(i+1).padStart(2,"0")}.jpg`,{type:"image/jpeg"}));
+    const photo=await response.blob();
+    files.push(new File([format?await socialPhoto(photo,format):photo],`shefa-${format?`${format}-`:""}${String(i+1).padStart(2,"0")}.jpg`,{type:"image/jpeg"}));
   }
   say("");
   return files;
@@ -198,6 +201,7 @@ view.addEventListener("change",event=>{
   const {name,value,checked,dataset,form}=event.target;
   if (name==="files") { const files=[...event.target.files]; event.target.value=""; upload(files); }
   else if (name==="watermark"||name==="corner") { options[name]=name==="corner"?value:checked; try { localStorage.setItem(OPTIONS_KEY,JSON.stringify(options)); } catch {} }
+  else if (name==="format") { format=value; shareFiles=null; redrawBar(); }
   else if (dataset.pick) { selected[checked?"add":"delete"](dataset.pick); shareFiles=null; redrawBar(); }
   else if (name==="propertyId"&&form.id==="new-folder"&&value&&!form.elements.name.value.trim()) form.elements.name.value=properties.find(p=>p.id===value).title.slice(0,90);
 });
