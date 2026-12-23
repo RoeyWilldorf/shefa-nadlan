@@ -1,7 +1,7 @@
 // /office/simple: the office for someone who does not want an office system. Four buttons, one question
 // per screen, and the phone's own Back button works. Everything is saved through the regular office API.
 import {canListen,listen,stopListening,cancelListening} from "./simple-voice.mjs";
-import {photoWithThumb} from "./photo-enhance.mjs?v=3";
+import {photoWithThumb} from "./photo-enhance.mjs?v=4";
 
 const top=document.getElementById("top"), main=document.getElementById("main"), toast=document.getElementById("toast");
 const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -140,7 +140,7 @@ const contact=phone=>`<a class="big light" href="${esc(dial(phone))}">${icon("ph
 const success=(title,text,buttons)=>{ paint(null,`<div class="done">${icon("check")}<h1 role="status">${esc(title)}</h1><p>${esc(text)}</p></div>${buttons}<button type="button" class="big push" data-home>למסך הראשי</button>`); on("[data-home]",home); };
 
 // ---------- home ----------
-const tiles=()=>[["client","person","לקוח חדש","אומרים, והמערכת רושמת"],["photos","camera","צילום נכס","התמונות נשמרות עם הלוגו"],
+const tiles=()=>[["client","person","לקוח חדש","אומרים, והמערכת רושמת"],["photos","camera","תמונות לנכס","לצלם או לבחור, והלוגו נכנס לבד"],
   ...(signing?[["sign","sign","החתמת לקוח","שולחים לו לטלפון"]]:[]),["today","day","מה יש לי היום",todayLine()]];
 function homeScreen() {
   if (!who) {
@@ -226,17 +226,17 @@ function clientDone() {
 const queue=[]; // {folder,file,url,error}
 let uploading=false;
 async function photosScreen(step) {
-  if (step==="new") return ask({bar:"צילום נכס",question:"מה הכתובת של הנכס?",hint:"למשל: הרצל 12 גדרה",check:v=>v.length>90?"השם ארוך מדי.":"",
+  if (step==="new") return ask({bar:"תמונות לנכס",question:"מה הכתובת של הנכס?",hint:"למשל: הרצל 12 גדרה",check:v=>v.length>90?"השם ארוך מדי.":"",
     save:async name=>{ const button=main.querySelector("[data-next]"); await once(button,async()=>{ const {id}=await api("photos","POST",{name}); if (route()==="photos/new") swap(`photos/${id}`); }); }});
   if (step) return folderScreen(step);
-  waiting("צילום נכס");
+  waiting("תמונות לנכס");
   const {folders,properties}=await api("photos");
   if (route()!=="photos") return;
   const linked=new Set(folders.map(f=>f.property_id).filter(Boolean));
   const count=n=>n===1?"תמונה אחת":n?`${n} תמונות`:"אין עדיין תמונות";
   const items=[...folders.map(f=>({key:f.id,title:f.name,note:count(f.photos)})),
     ...properties.filter(p=>!linked.has(p.id)&&!["sold","rented","archived"].includes(p.status)).map(p=>({key:`property:${p.id}`,title:p.title,note:p.town}))];
-  pickFrom({bar:"צילום נכס",question:"איזה נכס מצלמים?",items,empty:"אין עדיין נכסים.",extra:'<button type="button" class="big" data-new>נכס חדש</button>',
+  pickFrom({bar:"תמונות לנכס",question:"של איזה נכס התמונות?",items,empty:"אין עדיין נכסים.",extra:'<button type="button" class="big" data-new>נכס חדש</button>',
     save:async key=>{
       if (!key.startsWith("property:")) return go(`photos/${key}`);
       const property=properties.find(p=>p.id===key.slice(9)), button=main.querySelector(`[data-key="${key}"]`);
@@ -244,14 +244,16 @@ async function photosScreen(step) {
     }});
   on("[data-new]",()=>go("photos/new"));
 }
+const shot=id=>`<a href="/api/office/photos/file/${id}" target="_blank" rel="noopener" aria-label="התמונה בגדול"><img src="/api/office/photos/file/${id}?small" alt="" loading="lazy"></a>`;
 async function folderScreen(id) {
-  waiting("צילום נכס");
+  waiting("תמונות לנכס");
   const {folder,photos}=await api(`photos/${encodeURIComponent(id)}`);
   if (route()!==`photos/${id}`) return;
-  paint("צילום נכס",`<h1>${esc(folder.name)}</h1>
+  paint("תמונות לנכס",`<h1>${esc(folder.name)}</h1>
     <label class="big camera">${icon("camera")}<span>לצלם תמונה</span><input type="file" accept="image/*" capture="environment"></label>
-    <label class="big light camera">${icon("images")}<span>לבחור תמונות מהטלפון</span><input type="file" accept="image/*" multiple></label>
-    <div id="saving" role="status"></div><div class="shots" id="shots">${photos.reverse().map(p=>`<img src="/api/office/photos/file/${p.id}?small" alt="" loading="lazy">`).join("")}</div>
+    <label class="big light camera">${icon("images")}<span>לבחור מהגלריה</span><input type="file" accept="image/*" multiple></label>
+    <p class="soft">הלוגו נכנס לבד לכל תמונה. אפשר לבחור כמה תמונות יחד.</p>
+    <div id="saving" role="status"></div><div class="shots" id="shots">${photos.reverse().map(p=>shot(p.id)).join("")}</div>
     <button type="button" class="big push" data-finish>סיימתי</button>`);
   on("input[type=file]",field=>{ for (const file of field.files) queue.push({folder:id,file}); field.value=""; upload(); },"change");
   on("[data-finish]",()=>{ if (queue.some(q=>!q.error)) return problem("עוד רגע, התמונות עדיין נשמרות."); if (queue.length) return problem("יש תמונות שלא נשמרו. לחצו על ״לנסות שוב״."); say("התמונות נשמרו"); home(); });
@@ -271,12 +273,12 @@ async function upload() {
   uploading=true;
   for (let item;(item=queue.find(q=>!q.error));) {
     try {
-      const {photo,thumb}=await photoWithThumb(item.file,{corner:"bottom-right",scale:.15,watermark:.2});
+      const {photo,thumb}=await photoWithThumb(item.file,{corner:"auto",scale:.15,watermark:.2});
       const form=new FormData();
       form.set("photo",photo,"photo.jpg"); form.set("thumb",thumb,"thumb.jpg"); form.set("name",item.file.name.replace(/\.[^.]+$/,""));
       const {id}=await api(`photos/${item.folder}/photos`,"POST",form);
       queue.splice(queue.indexOf(item),1);
-      if (route()===`photos/${item.folder}`) document.getElementById("shots")?.insertAdjacentHTML("afterbegin",`<img src="/api/office/photos/file/${id}?small" alt="">`);
+      if (route()===`photos/${item.folder}`) document.getElementById("shots")?.insertAdjacentHTML("afterbegin",shot(id));
     } catch(error) { item.error=error.message; }
     drawQueue();
   }

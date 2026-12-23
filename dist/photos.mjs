@@ -1,7 +1,7 @@
 // Office page /office/photos: a folder per property. Every photo is enhanced and stamped with the
 // office logo in the browser, and only the finished picture is uploaded.
 import {brandCorners} from "./brand.mjs";
-import {photoWithThumb} from "./photo-enhance.mjs?v=3";
+import {photoWithThumb} from "./photo-enhance.mjs?v=4";
 import {zipStore} from "./zip-store.mjs";
 
 const view=document.getElementById("photos-view");
@@ -22,7 +22,8 @@ async function api(path="",method="GET",body) {
   return data;
 }
 
-let options={watermark:true,corner:"bottom-right"};
+let options={watermark:true,corner:"auto"};
+const corners={auto:"אוטומטי, לפי התמונה",...brandCorners};
 try { options={...options,...JSON.parse(localStorage.getItem(OPTIONS_KEY)||"{}")}; } catch {}
 
 let properties=[], current=null, selected=new Set(), failed=[], busy=false, shareFiles=null;
@@ -59,7 +60,7 @@ function renderFolder() {
   <label class="scout-drop" tabindex="0"><input type="file" accept="image/*" multiple hidden name="files"><b>📷 הוספת תמונות</b><span>אפשר לבחור כמה בבת אחת או לגרור לכאן</span></label>
   <div class="scout-fields">
     <label class="office-check"><input type="checkbox" name="watermark" ${options.watermark?"checked":""}> לוגו שקוף גם במרכז התמונה (מקשה על חיתוך הלוגו)</label>
-    <label class="field"><span>מיקום הלוגו בפינה</span><select name="corner">${Object.entries(brandCorners).map(([k,v])=>`<option value="${k}" ${k===options.corner?"selected":""}>${v}</option>`).join("")}</select></label>
+    <label class="field"><span>מיקום הלוגו בפינה</span><select name="corner">${Object.entries(corners).map(([k,v])=>`<option value="${k}" ${k===options.corner?"selected":""}>${v}</option>`).join("")}</select></label>
   </div>
   <p class="office-small">ההגדרות חלות על תמונות חדשות. נשמרת רק התמונה עם הלוגו, לכן כדאי לשמור את המקור אצלכם.</p>
   <div id="upload-state">${uploadState()}</div>
