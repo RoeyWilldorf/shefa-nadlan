@@ -183,7 +183,7 @@ test("Facebook/Instagram: connect stores the page token server-side and publishi
     const done=await call(`/office/social/callback?code=abc&state=${state}`,{headers:{cookie:`${cookie}; shefa_oauth=${state}`}});
     assert.equal(done.headers.get("location"),"/office?social=ok#marketing");
     const status=await (await call("/api/office/social",{headers:{cookie}})).json();
-    assert.equal(status.page,"שפע נדל״ן"); assert.equal(status.instagram,"shefanadlan");
+    assert.equal(status.page,"שפע נדל״ן"); assert.equal(status.instagram,"shefanadlan"); assert.equal(status.auto,false,"nothing is published without approval until it is switched on");
     assert.ok(!JSON.stringify(status).includes("page-token"),"the token never goes to the browser");
 
     const json={cookie,Origin:origin,"Content-Type":"application/json"};
