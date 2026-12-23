@@ -36,7 +36,10 @@ export async function socialStatus(env) {
 }
 
 export function connectRedirect(env,origin,state,{messages=false}={}) {
-  const params=new URLSearchParams({client_id:env.FB_APP_ID,redirect_uri:`${origin}/office/social/callback`,state,scope:SCOPES+(messages?MESSAGE_SCOPES:""),response_type:"code"});
+  // Facebook Login for Business can require a saved configuration, which then replaces the scope list.
+  // The configuration must issue a User access token, because the callback lists the pages with /me/accounts.
+  const access=env.FB_LOGIN_CONFIG_ID?{config_id:env.FB_LOGIN_CONFIG_ID}:{scope:SCOPES+(messages?MESSAGE_SCOPES:"")};
+  const params=new URLSearchParams({client_id:env.FB_APP_ID,redirect_uri:`${origin}/office/social/callback`,state,...access,response_type:"code"});
   return `https://www.facebook.com/${version(env)}/dialog/oauth?${params}`;
 }
 

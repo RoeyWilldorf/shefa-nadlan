@@ -175,6 +175,10 @@ test("Facebook/Instagram: connect stores the page token server-side and publishi
     assert.equal(start.status,303);
     assert.match(start.headers.get("location"),/facebook\.com\/v\d+\.\d+\/dialog\/oauth.*pages_manage_posts/);
     const state=start.headers.get("set-cookie").match(/shefa_oauth=([^;]+)/)[1];
+    env.FB_LOGIN_CONFIG_ID="cfg9";
+    const byConfig=new URL((await call("/office/social/connect?messages=1",{headers:{cookie}})).headers.get("location")).searchParams;
+    delete env.FB_LOGIN_CONFIG_ID;
+    assert.deepEqual([byConfig.get("config_id"),byConfig.get("scope")],["cfg9",null]);
     assert.equal((await call(`/office/social/callback?code=abc&state=wrong`,{headers:{cookie:`${cookie}; shefa_oauth=${state}`}})).headers.get("location"),"/office?social=error#marketing");
     const done=await call(`/office/social/callback?code=abc&state=${state}`,{headers:{cookie:`${cookie}; shefa_oauth=${state}`}});
     assert.equal(done.headers.get("location"),"/office?social=ok#marketing");
