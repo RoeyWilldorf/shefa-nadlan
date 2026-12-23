@@ -20,6 +20,7 @@ import {placeLookup} from "./site-places.mjs";
 import {countView,statsReport} from "./site-stats.mjs";
 import {socialStatus,connectRedirect,connectCallback,updateSocial,publishProperty,autoPublish} from "./site-social.mjs";
 import {townSlugs} from "../dist/listings.mjs";
+import {simpleOffice,simplePage,simpleManifest,MANIFEST_PATH} from "./simple-office.mjs";
 import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scoutAddManual,SCOUT_DAILY_CRON} from "./site-scout.mjs";
 import {describeFromPhotos} from "./site-describe.mjs";
 import {officeChat,chatPage} from "./office-chat.mjs";
@@ -31,6 +32,7 @@ const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>
 const SESSION_COOKIE="shefa_session";
 const VISITOR_COOKIE="shefa_visitor";
 const SESSION_HOURS=12;
+const DEVICE_HOURS=90*24; // "stay signed in on this device"; renewed while the simple screen is in use
 const LOGIN_LIMIT={max:5,minutes:15};
 const INQUIRY_LIMIT={max:8,minutes:60};
 const LEGACY_ORIGIN="https://shefa-nadlan-gedera.roivil13.chatgpt.site";
@@ -70,9 +72,9 @@ async function passwordMatches(env,given) {
   const actual=await sign(typeof given==="string"?given:"","shefa-password-v1","password");
   return sameText(expected,actual);
 }
-async function newSession(env) {
-  const expires=Date.now()+SESSION_HOURS*3600*1000;
-  return `${expires}.${await sign(env.OFFICE_PASSWORD,"shefa-session-v1",`office:${expires}`)}`;
+async function sessionCookie(env,hours) {
+  const expires=Date.now()+hours*3600*1000;
+  return cookie(SESSION_COOKIE,`${expires}.${await sign(env.OFFICE_PASSWORD,"shefa-session-v1",`office:${expires}`)}`,hours*3600);
 }
 async function validSession(env,value) {
   if (!env.OFFICE_PASSWORD||!value) return false;
@@ -123,7 +125,7 @@ function scoutPage() {
 <nav class="scout-tabs" aria-label="כלים"><a href="#listings" data-tab="listings">🔎 נכסים ללא תיווך</a><a href="#studio" data-tab="studio">🖼️ תמונות עם לוגו</a><a href="/office/photos">📁 תיקיות נכסים</a><a href="#writer" data-tab="writer">✍️ תיאור מהתמונות</a><a href="#messages" data-tab="messages">💬 נוסחי הודעות</a></nav></header>
 <main id="scout-main" class="scout-main" tabindex="-1"><p id="scout-status" role="status" aria-live="polite"></p><div id="scout-view"></div></main></body></html>`;
 }
-function loginPage({error="",configured=true}={}) {
+function loginPage({error="",configured=true,simple=false,stay=simple}={}) {
   const message=!configured
     ?`<p class="note" role="alert">הכניסה למשרד עדיין לא הוגדרה. יש להגדיר סיסמה (OFFICE_PASSWORD) בהגדרות השרת.</p>`
     :error?`<p class="note" role="alert">${escapeHtml(error)}</p>`:"";
@@ -154,6 +156,8 @@ input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #a975
 button{margin-top:18px;width:100%;font:inherit;font-weight:700;padding:13px;border:0;border-radius:10px;background:var(--forest);color:#fff;cursor:pointer}
 button:hover{background:#1b3329}
 .note{background:#fff4e0;border:1px solid var(--sand);color:#5b3b06;border-radius:10px;padding:10px 12px}
+.stay{display:flex;align-items:center;gap:10px;margin:16px 0 0;font-weight:400}
+.stay input{width:22px;height:22px;flex:none;accent-color:var(--forest)}
 .back{display:inline-block;margin-top:18px;color:var(--forest);font-weight:700}
 </style>
 </head>
@@ -166,6 +170,8 @@ button:hover{background:#1b3329}
   <form method="post" action="/login">
     <label for="password">סיסמה</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required autofocus ${configured?"":"disabled"}>
+    <label class="stay"><input type="checkbox" name="stay" value="1" ${stay?"checked":""}> להישאר מחובר במכשיר הזה</label>
+    ${simple?'<input type="hidden" name="next" value="simple">':""}
     <button type="submit" ${configured?"":"disabled"}>כניסה</button>
   </form>
   <a class="back" href="/">חזרה לאתר ↩</a>
@@ -231,8 +237,9 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
 
     if (path==="/login") {
       if (method==="GET"||method==="HEAD") {
-        if (owner) return redirect("/office");
-        return new Response(method==="HEAD"?null:loginPage({configured:Boolean(env.OFFICE_PASSWORD)}),{headers:htmlHeaders});
+        const simple=url.searchParams.get("next")==="simple";
+        if (owner) return redirect(simple?"/office/simple":"/office");
+        return new Response(method==="HEAD"?null:loginPage({configured:Boolean(env.OFFICE_PASSWORD),simple}),{headers:htmlHeaders});
       }
       if (method==="POST") {
         if (!env.OFFICE_PASSWORD) return new Response(loginPage({configured:false}),{status:503,headers:htmlHeaders});
@@ -241,12 +248,13 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
           return new Response(loginPage({error:"יותר מדי ניסיונות כניסה. נסו שוב בעוד כרבע שעה."}),{status:429,headers:htmlHeaders});
         }
         const form=await request.formData().catch(()=>null);
+        const simple=form?.get("next")==="simple", stay=form?.get("stay")==="1";
         if (await passwordMatches(env,form?.get("password"))) {
           await clearAttempts(env,"login",ip);
-          return redirect("/office",{"Set-Cookie":cookie(SESSION_COOKIE,await newSession(env),SESSION_HOURS*3600)});
+          return redirect(simple?"/office/simple":"/office",{"Set-Cookie":await sessionCookie(env,stay?DEVICE_HOURS:SESSION_HOURS)});
         }
         await record(env,"login",ip);
-        return new Response(loginPage({error:"הסיסמה שגויה."}),{status:401,headers:htmlHeaders});
+        return new Response(loginPage({error:"הסיסמה שגויה.",simple,stay}),{status:401,headers:htmlHeaders});
       }
       return new Response("Method not allowed",{status:405});
     }
@@ -365,6 +373,18 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
         if (task&&ctx?.waitUntil) ctx.waitUntil(task);
       }
       return result;
+    }
+    // The simple screen: four big buttons over the same data, installed as an icon on the phone.
+    if (path===MANIFEST_PATH&&(method==="GET"||method==="HEAD")) return simpleManifest();
+    if ((path==="/office/simple"||path==="/office/simple/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login?next=simple");
+      const left=Number(jar[SESSION_COOKIE].split(".")[0])-Date.now(); // only a "stay signed in" session is renewed
+      const renew=left>SESSION_HOURS*3600000&&left<(DEVICE_HOURS-24)*3600000;
+      return new Response(method==="HEAD"?null:simplePage(),{headers:{...htmlHeaders,...(renew?{"Set-Cookie":await sessionCookie(env,DEVICE_HOURS)}:{})}});
+    }
+    if (path.startsWith("/api/office/simple/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      return simpleOffice(request,env,path);
     }
     // "הצוות": the workers under the chat's manager.
     if ((path==="/office/team"||path==="/office/team/")&&(method==="GET"||method==="HEAD")) {

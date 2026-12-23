@@ -8,7 +8,7 @@ const dist=new URL("dist/",root);
 const mime={
   ".html":"text/html; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".js":"text/javascript; charset=utf-8",
   ".css":"text/css; charset=utf-8",".txt":"text/plain; charset=utf-8",".svg":"image/svg+xml",
-  ".webp":"image/webp",".jpg":"image/jpeg",".ttf":"font/ttf",".xml":"application/xml; charset=utf-8",
+  ".webp":"image/webp",".jpg":"image/jpeg",".png":"image/png",".ttf":"font/ttf",".xml":"application/xml; charset=utf-8",
 };
 export async function collectAssets(dir=dist,prefix="") {
   const result={};

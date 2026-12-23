@@ -1,7 +1,7 @@
 // Office page /office/photos: a folder per property. Every photo is enhanced and stamped with the
 // office logo in the browser, and only the finished picture is uploaded.
 import {brandCorners} from "./brand.mjs";
-import {renderPhoto,canvasJpeg} from "./photo-enhance.mjs?v=2";
+import {photoWithThumb} from "./photo-enhance.mjs?v=3";
 import {zipStore} from "./zip-store.mjs";
 
 const view=document.getElementById("photos-view");
@@ -83,18 +83,7 @@ const redrawBar=()=>{const node=document.getElementById("photo-bar");if(node)nod
 const uploadState=()=>failed.length?`<div class="photo-failed" role="alert"><b>${countText(failed.length)} לא ${failed.length===1?"נשמרה":"נשמרו"}:</b> ${failed.map(f=>`${esc(f.file.name)} (${esc(f.reason)})`).join(", ")}<div class="office-actions"><button class="button outline" type="button" data-act="retry">ניסיון נוסף</button></div></div>`:"";
 
 // ---------------- upload: enhance, stamp, save (one at a time, so a phone keeps up) ----------------
-async function finished(file) {
-  let canvas;
-  try { canvas=await renderPhoto(file,{corner:options.corner,scale:.15,watermark:options.watermark?.2:0}); }
-  catch { throw Error("הדפדפן לא מצליח לפתוח את הקובץ"); }
-  const photo=await canvasJpeg(canvas);
-  const small=document.createElement("canvas"), ratio=Math.min(1,440/Math.max(canvas.width,canvas.height));
-  small.width=Math.round(canvas.width*ratio); small.height=Math.round(canvas.height*ratio);
-  const ctx=small.getContext("2d"); ctx.imageSmoothingQuality="high"; ctx.drawImage(canvas,0,0,small.width,small.height);
-  const thumb=await canvasJpeg(small,.75);
-  canvas.width=small.width=0; // iPhone frees canvas memory only this way
-  return {photo,thumb};
-}
+const finished=file=>photoWithThumb(file,{corner:options.corner,scale:.15,watermark:options.watermark?.2:0});
 async function upload(files) {
   if (busy||!current) return;
   const folderId=current.folder.id, list=[...files];

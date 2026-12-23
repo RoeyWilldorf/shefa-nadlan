@@ -154,3 +154,17 @@ export const canvasJpeg=(canvas,quality=.88)=>new Promise((resolve,reject)=>
 export async function preparePhoto(file,options) {
   return canvasJpeg(await renderPhoto(file,options));
 }
+
+// For the photo folders: the finished photo and a small preview of it.
+export async function photoWithThumb(file,options) {
+  let canvas;
+  try { canvas=await renderPhoto(file,options); }
+  catch { throw Error("הדפדפן לא מצליח לפתוח את הקובץ"); }
+  const photo=await canvasJpeg(canvas);
+  const small=document.createElement("canvas"), ratio=Math.min(1,440/Math.max(canvas.width,canvas.height));
+  small.width=Math.round(canvas.width*ratio); small.height=Math.round(canvas.height*ratio);
+  const ctx=small.getContext("2d"); ctx.imageSmoothingQuality="high"; ctx.drawImage(canvas,0,0,small.width,small.height);
+  const thumb=await canvasJpeg(small,.75);
+  canvas.width=small.width=0; // iPhone frees canvas memory only this way
+  return {photo,thumb};
+}
