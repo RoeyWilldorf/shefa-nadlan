@@ -192,6 +192,25 @@ test("Facebook: a comment gets a private answer and a short public one; a compla
     assert.equal((await o.team()).waiting[0].kind,"reply");
   });
 });
+test("Messenger: the Page's own instant reply does not silence the assistant, but a person's answer does",async()=>{
+  const o=await office({...META,AI:ai("יש דירה מתאימה.")});
+  await o.env.DB.prepare("INSERT INTO site_social (id,page_id,page_name,page_token,ig_id,ig_username,pages_json,auto,connected_at) VALUES ('meta','pg','שפע','ptok','','','[]',0,'x')").run();
+  const event=(id,text,echo)=>({object:"page",entry:[{id:"pg",messaging:[{sender:{id:echo?"pg":"u9"},recipient:{id:echo?"u9":"pg"},message:{mid:id,text,...(echo?{is_echo:true,app_id:263902037430900}:{})}}]}]});
+  const start=Date.now(), at=seconds=>({...tools,now:()=>new Date(start+seconds*1000)}), sent=async()=>(await o.env.DB.prepare("SELECT count(*) n FROM office_messages WHERE author='bot'").first()).n;
+  await withMeta(async()=>{
+    // The instant reply lands while the answer is still being prepared.
+    const answering=receive(o.env,event("a1","היי"),{...at(0),wait:50});
+    await new Promise(resolve=>setTimeout(resolve,20));
+    await receive(o.env,event("a2","תודה שפניתם",true),at(4));
+    await answering;
+    assert.equal(await sent(),1);
+    await receive(o.env,event("a3","ומה המחיר?"),at(60));
+    assert.equal(await sent(),2);
+    await receive(o.env,event("a4","כאן רועי, אני מטפל",true),at(120));
+    await receive(o.env,event("a5","תודה"),at(180));
+    assert.equal(await sent(),2);
+  });
+});
 test("a message left without an answer is picked up later",async()=>{
   const o=await office({...META,AI:ai("הנה תשובה")}), old=new Date(Date.now()-600000);
   await withMeta(async sent=>{
