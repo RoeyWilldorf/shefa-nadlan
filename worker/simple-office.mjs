@@ -132,6 +132,6 @@ export function simplePage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow"><title>שפע נדל״ן</title><meta name="theme-color" content="#102951">
 <link rel="icon" href="/media/shefa-round.webp" type="image/webp"><link rel="apple-touch-icon" href="/media/app-192.png"><link rel="manifest" href="${MANIFEST_PATH}">
-<link rel="stylesheet" href="/simple.css?v=1"><script type="module" src="/simple.mjs?v=2"></script></head>
+<link rel="stylesheet" href="/simple.css?v=2"><script type="module" src="/simple.mjs?v=3"></script></head>
 <body><header id="top"></header><main id="main" tabindex="-1"><p class="wait">רגע…</p></main><div id="toast" role="status" aria-live="polite"></div></body></html>`;
 }

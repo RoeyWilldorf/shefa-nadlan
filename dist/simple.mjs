@@ -1,6 +1,7 @@
 // /office/simple: the office for someone who does not want an office system. Four buttons, one question
 // per screen, and the phone's own Back button works. Everything is saved through the regular office API.
 import {canListen,listen,stopListening,cancelListening} from "./simple-voice.mjs";
+import {socialPhoto} from "./social-size.mjs?v=1";
 import {photoWithThumb} from "./photo-enhance.mjs?v=4";
 
 const top=document.getElementById("top"), main=document.getElementById("main"), toast=document.getElementById("toast");
@@ -16,6 +17,7 @@ const paths={
   sign:'<path d="M3 20c3 0 3-4 5-4s1 3 3 3 2-2 4-2M14 11l6-6 2 2-6 6-3 1z"/>',day:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M8 15l3 3 5-5"/>',
   mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M8 22h8"/>',stop:'<rect x="6" y="6" width="12" height="12" rx="1"/>',
   check:'<path d="M4 13l5 5L20 6"/>',phone:'<path d="M5 3h4l2 5-3 2a12 12 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A17 17 0 0 1 3 5a2 2 0 0 1 2-2z"/>',
+  share:'<circle cx="6" cy="12" r="3"/><circle cx="18" cy="5" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.7 10.6l6.6-4M8.7 13.4l6.6 4"/>',save:'<path d="M12 3v12M7 11l5 5 5-5M4 20h16"/>',
   chat:'<path d="M4 20l1-5a8 8 0 1 1 3 3z"/>',map:'<path d="M12 21s7-6 7-12a7 7 0 0 0-14 0c0 6 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/>',images:'<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/>',
 };
 const icon=name=>`<svg viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
@@ -254,8 +256,10 @@ async function folderScreen(id) {
     <label class="big light camera">${icon("images")}<span>לבחור מהגלריה</span><input type="file" accept="image/*" multiple></label>
     <p class="soft">הלוגו נכנס לבד לכל תמונה. אפשר לבחור כמה תמונות יחד.</p>
     <div id="saving" role="status"></div><div class="shots" id="shots">${photos.reverse().map(p=>shot(p.id)).join("")}</div>
+    <button type="button" class="big light" data-share ${photos.length?"":"hidden"}>${icon("share")}לפייסבוק ולאינסטגרם</button>
     <button type="button" class="big push" data-finish>סיימתי</button>`);
   on("input[type=file]",field=>{ for (const file of field.files) queue.push({folder:id,file}); field.value=""; upload(); },"change");
+  on("[data-share]",()=>go(`share/${id}`));
   on("[data-finish]",()=>{ if (queue.some(q=>!q.error)) return problem("עוד רגע, התמונות עדיין נשמרות."); if (queue.length) return problem("יש תמונות שלא נשמרו. לחצו על ״לנסות שוב״."); say("התמונות נשמרו"); home(); });
   drawQueue();
 }
@@ -278,13 +282,61 @@ async function upload() {
       form.set("photo",photo,"photo.jpg"); form.set("thumb",thumb,"thumb.jpg"); form.set("name",item.file.name.replace(/\.[^.]+$/,""));
       const {id}=await api(`photos/${item.folder}/photos`,"POST",form);
       queue.splice(queue.indexOf(item),1);
-      if (route()===`photos/${item.folder}`) document.getElementById("shots")?.insertAdjacentHTML("afterbegin",shot(id));
+      if (route()===`photos/${item.folder}`) {
+        document.getElementById("shots")?.insertAdjacentHTML("afterbegin",shot(id));
+        main.querySelector("[data-share]")?.removeAttribute("hidden");
+      }
     } catch(error) { item.error=error.message; }
     drawQueue();
   }
   uploading=false;
 }
 window.addEventListener("beforeunload",event=>{ if (queue.length) event.preventDefault(); });
+
+// ---------- Facebook and Instagram ----------
+// The phone's own share sheet does the publishing: he picks the app there and posts from it.
+const MOST=10; // the most files a browser shares at once
+let sharing=null; // {folder,ids,files,urls}
+async function shareScreen(folder,step) {
+  const here=route();
+  if (step==="ready") {
+    if (sharing?.folder!==folder||!sharing.files) return swap(`share/${folder}`);
+    const {files,urls}=sharing, can=navigator.canShare?.({files});
+    paint("פרסום",`<h1>${files.length===1?"התמונה מוכנה":`${files.length} תמונות מוכנות`}</h1><div class="ready">${urls.map(u=>`<img src="${u}" alt="תצוגה של התמונה המוכנה">`).join("")}</div>
+      ${can?`<button type="button" class="big green push" data-send>${icon("share")}לשתף</button><p class="soft">בחלון שייפתח בוחרים פייסבוק או אינסטגרם.</p>`:""}
+      <button type="button" class="big light" data-save>${icon("save")}לשמור בטלפון</button>`);
+    on("[data-send]",async()=>{ try { await navigator.share({files}); } catch(error) { if (error.name!=="AbortError") problem("השיתוף לא נפתח. אפשר לשמור בטלפון ולהעלות משם."); } });
+    return on("[data-save]",()=>{ files.forEach((file,i)=>{ const link=document.createElement("a"); link.href=urls[i]; link.download=file.name; link.click(); }); say("נשמר בתיקיית ההורדות"); });
+  }
+  waiting("פרסום");
+  const {photos}=await api(`photos/${encodeURIComponent(folder)}`);
+  if (route()!==here) return;
+  photos.reverse();
+  sharing?.urls?.forEach(URL.revokeObjectURL);
+  sharing={folder,ids:(sharing?.folder===folder?sharing.ids:[]).filter(id=>photos.some(p=>p.id===id))};
+  if (photos.length===1) sharing.ids=[photos[0].id];
+  paint("פרסום",`<h1>אילו תמונות לפרסם?</h1><p class="soft">לוחצים על כל תמונה שרוצים, עד ${MOST}.</p>
+    <div class="shots">${photos.map(p=>`<button type="button" data-pick="${p.id}" aria-label="${esc(p.name)}" aria-pressed="${sharing.ids.includes(p.id)}"><img src="/api/office/photos/file/${p.id}?small" alt="" loading="lazy"></button>`).join("")}</div>
+    <h2 class="push">איך לפרסם?</h2><div class="row"><button type="button" class="big" data-size="post">פוסט</button><button type="button" class="big" data-size="story">סטורי</button></div>`);
+  on("[data-pick]",node=>{
+    const {pick}=node.dataset, chosen=sharing.ids.includes(pick);
+    if (!chosen&&sharing.ids.length>=MOST) return say(`אפשר עד ${MOST} תמונות בכל פעם`);
+    sharing.ids=chosen?sharing.ids.filter(id=>id!==pick):[...sharing.ids,pick];
+    node.setAttribute("aria-pressed",String(!chosen)); main.querySelector(".problem")?.remove();
+  });
+  on("[data-size]",button=>once(button,async()=>{
+    const mine=sharing, format=button.dataset.size, files=[];
+    if (!mine.ids.length) throw Error("קודם בוחרים תמונה אחת לפחות.");
+    for (const [i,id] of [...mine.ids].entries()) {
+      const response=await fetch(`/api/office/photos/file/${id}`,{credentials:"same-origin"}).catch(()=>null);
+      if (!response?.ok) throw Error("התמונה לא נטענה. בדקו את החיבור ונסו שוב.");
+      files.push(new File([await socialPhoto(await response.blob(),format)],`shefa-${format}-${i+1}.jpg`,{type:"image/jpeg"}));
+    }
+    if (sharing!==mine||route()!==here) return; // he went back meanwhile
+    Object.assign(mine,{files,urls:files.map(file=>URL.createObjectURL(file))});
+    go(`share/${folder}/ready`);
+  }));
+}
 
 // ---------- today ----------
 const zone={timeZone:"Asia/Jerusalem"};
@@ -410,12 +462,12 @@ function signDone() {
 }
 
 // ---------- start ----------
-const screens={client:clientScreen,photos:photosScreen,today:todayScreen,sign:signScreen};
+const screens={client:clientScreen,share:shareScreen,photos:photosScreen,today:todayScreen,sign:signScreen};
 async function show() {
   cancelListening();
   if (toast.querySelector("button")) toast.innerHTML="";
-  const [name,step]=route().split("/"); // a third part, "edit", means: opened from the card
-  try { if (who&&screens[name]) await screens[name](step); else homeScreen(); }
+  const [name,step,more]=route().split("/"); // a third part, "edit", means: opened from the card
+  try { if (who&&screens[name]) await screens[name](step,more); else homeScreen(); }
   catch(error) {
     paint("",`<p class="problem" role="alert">${esc(error.message)}</p><button type="button" class="big" data-again>לנסות שוב</button>`);
     on("[data-again]",show);

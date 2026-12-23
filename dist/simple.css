@@ -91,6 +91,11 @@ textarea.answer{min-height:170px;resize:none;line-height:1.4;font-size:1.45rem}
 .camera:focus-within{outline:4px solid var(--gold);outline-offset:3px}
 .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .shots img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;display:block}
+.shots button{position:relative;padding:0;border:0;border-radius:12px;background:none}
+.shots [aria-pressed=true] img{outline:5px solid var(--green);outline-offset:-5px}
+.shots [aria-pressed=true]::after{content:"✓";position:absolute;top:8px;inset-inline-start:8px;width:36px;height:36px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;line-height:36px;text-align:center}
+.ready{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory}
+.ready img{height:46dvh;max-width:100%;object-fit:contain;border-radius:14px;margin:auto;scroll-snap-align:center;flex:none}
 .saving{font-weight:700;color:var(--navy)}
 
 .done{display:grid;justify-items:center;gap:12px;padding:16px 0;text-align:center}
