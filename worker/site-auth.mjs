@@ -13,7 +13,7 @@
 
 import {injectListings,injectSold} from "./site-pages.mjs";
 import {remindLeads,weeklyReport,isWeekly} from "./site-cron.mjs";
-import {robotsTxt,sitemapXml,aiCopy,aiCopyPath,notFoundPage,publicHtml,publicHeaders,writeCopy} from "./site-growth.mjs";
+import {robotsTxt,sitemapXml,aiCopy,aiCopyPath,notFoundPage,publicHtml,publicHeaders,writeCopy,hoodFacts} from "./site-growth.mjs";
 import {notifyReady,sendEmail,leadEmail,notifyMatches} from "./site-notify.mjs";
 import {whatsappReady,leadWhatsApp,sendWhatsApp} from "./site-whatsapp.mjs";
 import {placeLookup} from "./site-places.mjs";
@@ -117,7 +117,7 @@ const escapeHtml=text=>String(text).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt
 function scoutPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>נכסים ללא תיווך וסטודיו | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=15"><link rel="stylesheet" href="/scout.css?v=1"><script type="module" src="/scout.mjs?v=2"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=16"><link rel="stylesheet" href="/scout.css?v=1"><script type="module" src="/scout.mjs?v=3"></script></head>
 <body class="office-app scout-app"><a class="skip" href="#scout-main">דילוג לתוכן הראשי</a>
 <header class="scout-top"><a class="office-brand" href="/office"><img src="/media/shefa-round.webp" width="40" height="40" alt=""><span><strong>שפע נדל״ן</strong><small>חזרה לניהול המשרד</small></span></a>
 <nav class="scout-tabs" aria-label="כלים"><a href="#listings" data-tab="listings">🔎 נכסים ללא תיווך</a><a href="#studio" data-tab="studio">🖼️ תמונות עם לוגו</a><a href="/office/photos">📁 תיקיות נכסים</a><a href="#writer" data-tab="writer">✍️ תיאור מהתמונות</a><a href="#messages" data-tab="messages">💬 נוסחי הודעות</a></nav></header>
@@ -407,7 +407,7 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       const specs={additionalArea:number(d.additionalArea),lotArea:number(d.lotArea),floor:number(d.floor),floorCount:number(d.floorCount),condition:text(d.condition,90),availableOn:text(d.availableOn,20)};
       for (const key of ["lift","parking","shelter","balcony","storage","yard"]) specs[key]=d[key]==="yes";
       const property={deal:d.deal==="rent"?"rent":"sale",property_type:text(d.type,40),town:text(d.town,70),neighborhood:text(d.neighborhood,95),
-        rooms:number(d.rooms),area:number(d.area),price:number(d.price)||0,description:text(d.description,3000),specs,status:"draft"};
+        rooms:number(d.rooms),area:number(d.area),price:number(d.price)||0,description:text(d.description,3000),hoodFacts:hoodFacts(d.hoodFacts),specs,status:"draft"};
       if (!property.town) return new Response(JSON.stringify({error:"יש למלא לפחות יישוב לפני שיפור התיאור."}),{status:400,headers:{"Content-Type":"application/json; charset=utf-8"}});
       const copy=await writeCopy(env,property,"site","warm","");
       return new Response(JSON.stringify(copy??{error:"שירות ה-AI לא החזיר טקסט כרגע. נסו שוב בעוד רגע."}),{status:copy?200:502,headers:{"Content-Type":"application/json; charset=utf-8"}});
