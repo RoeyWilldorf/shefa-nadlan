@@ -305,8 +305,15 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       return redirect(connectRedirect(env,url.origin,state,{messages}),{"Set-Cookie":cookie("shefa_oauth",state,600,"Lax")});
     }
     if (path==="/office/social/callback"&&method==="GET") {
-      if (!owner) return redirect("/login");
       const state=url.searchParams.get("state");
+      if (!owner) {
+        // The office session cookie is SameSite=Strict, so browsers leave it out when Facebook sends the owner back here.
+        // Reload once from our own page: that request is same-site and carries the session.
+        const code=url.searchParams.get("code");
+        if (!code||!state||state!==jar.shefa_oauth||url.searchParams.has("again")) return redirect("/login");
+        const next=`/office/social/callback?${new URLSearchParams({code,state,again:"1"})}`.replaceAll("&","&amp;");
+        return new Response(`<!doctype html><html lang="he" dir="rtl"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=${next}"><title>מחברים את פייסבוק</title><p><a href="${next}">מחברים את פייסבוק. אם הדף לא מתקדם, לחצו כאן</a></p></html>`,{headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"no-store","Referrer-Policy":"same-origin"}});
+      }
       if (!state||state!==jar.shefa_oauth||!url.searchParams.get("code")) return redirect("/office?social=error#marketing");
       if (state.startsWith("m-")) {
         const back=query=>redirect(`/office/team?${query}`,{"Set-Cookie":cookie("shefa_oauth","",0,"Lax")});
