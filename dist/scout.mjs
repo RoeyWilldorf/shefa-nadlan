@@ -132,7 +132,7 @@ function card(l) {
 function marketLine(l) {
   const m=market(l);
   const pending=govState==="loading"&&!m.basis.some(b=>b.includes("ממשלתי"))?" · בודק גם באתר הנדל״ן הממשלתי…":"";
-  return `<details class="scout-market tone-${m.tone}"><summary>${esc(m.label)}${esc(pending)}</summary><ul>${m.basis.map(b=>`<li>${esc(b)}</li>`).join("")}</ul><p class="office-small">חציון הוא נקודת פתיחה: קומה, מצב, חניה, ממ״ד ונוף משנים את המחיר.</p></details>`;
+  return `<details class="scout-market tone-${m.tone}"><summary>${esc(m.label)}${esc(pending)}</summary><ul>${m.basis.map(b=>`<li>${esc(b)}</li>`).join("")}</ul><p class="office-small">זו בדיקה ראשונית לפי העיר והשכונה. לפני שמציעים מחיר בודקים עסקאות מהשנה האחרונה באותו בניין ובאותו רחוב.</p>${l.street?`<button class="button outline" type="button" data-act="building">🏢 עסקאות בבניין (העתקת כתובת ופתיחת אתר הנדל״ן הממשלתי)</button>`:""}</details>`;
 }
 // Owners who got a hand-written first message on 25 Dec 2026 outside this page (not recorded here yet).
 const FIRST_BATCH=new Set(["4k5es944","g0wgbcau","lxu97i73","s5jhm44k","mv4tmobc","mzbmkpdf","07j69ry8"]);
@@ -272,6 +272,12 @@ view.addEventListener("click",async event=>{
   if (!article) return;
   const l=data.listings.find(x=>x.token===article.dataset.token);
   const text=article.querySelector("textarea[name=message]")?.value||"";
+  if (act==="building") {
+    const address=[l.street,l.house,l.city].filter(Boolean).join(" ");
+    window.open("https://www.nadlan.gov.il/","_blank","noopener");
+    await navigator.clipboard.writeText(address).then(()=>say(`הכתובת ״${address}״ הועתקה. הדביקו אותה בחיפוש באתר שנפתח ובדקו עסקאות מהשנה האחרונה בבניין.`),()=>say(`חפשו באתר שנפתח: ${address}`));
+    return;
+  }
   if (act==="reply") { await navigator.clipboard.writeText(message(l,button.dataset.reply)).then(()=>say("התשובה הועתקה ✓ הדביקו אותה בשיחה בוואטסאפ."),()=>say("ההעתקה נכשלה.",true)); return; }
   if (act==="mark") {
     const kind=button.dataset.kind;
