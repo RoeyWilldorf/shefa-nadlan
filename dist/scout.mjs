@@ -91,7 +91,7 @@ function visible() {
     }
     if (q&&![l.city,l.neighborhood,l.street,l.kind,l.owner_name,l.description,l.notes].join(" ").includes(q)) return false;
     return true;
-  }).sort((a,b)=>filters.sort!=="potential"?0:(filters.view==="send"?toneRank[market(a).tone]-toneRank[market(b).tone]:0)||potential(b).score-potential(a).score);
+  }).sort((a,b)=>filters.sort!=="potential"?0:(filters.view==="send"?sendRank(a)-sendRank(b)||toneRank[market(a).tone]-toneRank[market(b).tone]:0)||potential(b).score-potential(a).score);
 }
 
 function card(l) {
@@ -134,6 +134,10 @@ function marketLine(l) {
   const pending=govState==="loading"&&!m.basis.some(b=>b.includes("ממשלתי"))?" · בודק גם באתר הנדל״ן הממשלתי…":"";
   return `<details class="scout-market tone-${m.tone}"><summary>${esc(m.label)}${esc(pending)}</summary><ul>${m.basis.map(b=>`<li>${esc(b)}</li>`).join("")}</ul><p class="office-small">חציון הוא נקודת פתיחה: קומה, מצב, חניה, ממ״ד ונוף משנים את המחיר.</p></details>`;
 }
+// Owners who got a hand-written first message on 25 Dec 2026 outside this page (not recorded here yet).
+const FIRST_BATCH=new Set(["4k5es944","g0wgbcau","lxu97i73","s5jhm44k","mv4tmobc","mzbmkpdf","07j69ry8"]);
+export const noBroker=l=>/(ללא|בלי)\s*(תיווך|מתווכים)|לא\s*למתווכים|מתווכים\s*(לא|נא\s*לא)|אין\s*תיווך/.test(`${l.description||""} ${l.tags||""}`);
+const sendRank=l=>(FIRST_BATCH.has(l.token)&&!l.contacted_at?2:0)+(noBroker(l)?1:0);
 // What may be sent to this owner now: one first message, then one follow-up FOLLOWUP_DAYS later. Never more.
 // The same flat found on another site (e.g. Yad2 and Madlan): one card, with a link to the other copy.
 function also(l) {
@@ -145,7 +149,7 @@ function also(l) {
 function outreach(l) {
   const first=l.contacted_at||l.phone_contacted_at;
   if (l.stage==="optout"||l.phone_optout) return {kind:null,note:"🚫 בעל הנכס ביקש לא לפנות אליו."};
-  if (!first) return {kind:"first",note:""};
+  if (!first) return {kind:"first",note:[FIRST_BATCH.has(l.token)?"⚠️ ייתכן שכבר נשלחה לבעלים הודעה ידנית ב-25.12 (הרשימה הראשונה). בדוק ב-WhatsApp, ואם נשלחה לחץ ״✓ כבר שלחתי״.":"",noBroker(l)?"✋ הבעלים כתב במודעה שהוא לא רוצה תיווך. אם פונים, רק בעדינות, ועדיף להציע הערכת מחיר בלבד.":""].filter(Boolean).join(" ")};
   const sentNote=`✓ נשלחה הודעה ${when(first)}${!l.contacted_at?" (לאותו טלפון, במודעה אחרת)":""}.`;
   const followed=l.followup_at||l.phone_followup_at;
   if (followed) return {kind:null,note:`${sentNote} ✓ נשלחה הודעת המשך ${when(followed)}. לא שולחים יותר.`};
