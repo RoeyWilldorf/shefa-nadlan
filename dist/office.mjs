@@ -134,7 +134,7 @@ function filters(items,keyword) {
 function propertyList(q="",chosen="",deal="") {
   const items=state.properties.filter(p=>(!chosen||p.status===chosen)&&(!deal||p.deal===deal)&&filters([p.title,p.town,p.neighborhood,p.property_type,p.id],q));
   return items.length?items.map(p=>listLine(p.title,`${safe(p.town)} · ${p.deal==="sale"?"מכירה":"השכרה"} · ${fmt(p.price)} · ${badge(propertyStates[p.status])}`,
-    actionRow(button("edit-property","עריכה",p.id)+button("duplicate-property","שכפול",p.id)+button("property-files","קבצים ומחירים",p.id)+button("property-history","היסטוריה",p.id)+button("property-comparables","עסקאות השוואה",p.id)+button("market-property","הכנת פרסום",p.id)+button("owner-documents","מסמכים לבעל נכס",p.id)))).join(""):empty("אין נכסים מתאימים. אפשר להתחיל בהוספת נכס.");
+    actionRow(button("edit-property","עריכה",p.id)+button("duplicate-property","שכפול",p.id)+button("property-files","קבצים ומחירים",p.id)+button("property-history","היסטוריה",p.id)+button("property-comparables","עסקאות השוואה",p.id)+button("market-property","הכנת פרסום",p.id)+(["active","negotiation"].includes(p.status)?`<a class="button outline" href="/office/groups#${p.id}">קבוצות פייסבוק</a>`:"")+button("owner-documents","מסמכים לבעל נכס",p.id)))).join(""):empty("אין נכסים מתאימים. אפשר להתחיל בהוספת נכס.");
 }
 function propertiesPage() {
   return `<div class="office-view-head"><p>הזנה, עריכה ובקרה על פרטי הנכס והפרסום שלו.</p>${button("edit-property","הוספת נכס","","primary")}</div>

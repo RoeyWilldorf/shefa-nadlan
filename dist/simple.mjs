@@ -151,7 +151,7 @@ function homeScreen() {
     return on("[data-who]",node=>{ who=node.dataset.who; keep(localStorage,"shefa-simple-who",who); homeScreen(); });
   }
   paint(null,`${tiles().map(([key,image,title,text])=>`<button type="button" class="tile" data-go="${key}">${icon(image)}<span><b>${title}</b><small data-note="${key}">${esc(text)}</small></span></button>`).join("")}
-    <div class="small-links">${installPrompt?'<button type="button" data-install>הוספת אייקון לטלפון</button>':""}<a href="/office">המערכת המלאה</a></div>`);
+    <div class="small-links">${installPrompt?'<button type="button" data-install>הוספת אייקון לטלפון</button>':""}<a href="/office/groups">פרסום בקבוצות</a><a href="/office">המערכת המלאה</a></div>`);
   on("[data-go]",node=>{ if (node.dataset.go!=="today") { draft=null; saveDraft(); } go(node.dataset.go); });
   on("[data-install]",async()=>{ const prompt=installPrompt; installPrompt=null; await prompt.prompt(); if (!route()) homeScreen(); });
 }

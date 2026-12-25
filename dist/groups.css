@@ -1,0 +1,42 @@
+/* /office/groups - posting a property to Facebook groups by area. Built for a phone first. */
+.groups-main{max-width:760px}
+.groups-main h2{font-size:1.15rem;margin:0 0 8px;color:#153562}
+.groups-main .button{min-height:48px}
+.group-step{margin:0 0 14px;padding:16px;background:#fff;border:1px solid #e3e0d6;border-radius:14px}
+.group-step .field{display:grid;gap:4px;margin:0 0 12px}
+.group-step fieldset{margin:0 0 12px;padding:0;border:0}
+.group-step legend{padding:0;margin-bottom:6px;font-size:.85rem;font-weight:700;color:#53645a}
+.group-step details{margin:-4px 0 12px}
+.group-towns{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.group-towns label{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:1px solid #cfd8d2;border-radius:10px;cursor:pointer}
+.group-towns label:has(:checked){border-color:#153562;background:#eaf0f8;font-weight:700}
+.group-towns input,.group-step .office-check input{width:20px;height:20px;accent-color:#153562}
+.group-tip,.group-warning,.group-done{margin:0 0 14px;padding:14px 16px;border-radius:12px;background:#eaf0f8}
+.group-tip p{margin:0 0 10px}
+.group-warning{background:#fff4e0;color:#5b3b06}
+.group-done{background:#e8f3e9;color:#1c5a21;font-weight:700}
+.group-properties,.group-list{display:grid;gap:10px;margin:0 0 18px;padding:0;list-style:none}
+.group-property{display:flex;align-items:center;gap:14px;padding:10px;background:#fff;border:1px solid #e3e0d6;border-radius:14px;color:inherit;text-decoration:none}
+.group-property:hover,.group-property:focus-visible{border-color:#153562}
+.group-property img,.group-noimage{flex:none;width:92px;height:76px;border-radius:10px;object-fit:cover}
+.group-noimage{display:grid;place-items:center;background:#eef1ee;font-size:1.6rem}
+.group-property strong,.group-list strong{display:block;color:#153562;overflow-wrap:anywhere}
+.group-property small,.group-list small{display:block;font-size:.9rem;color:#53645a}
+.group-photos{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:8px;margin-bottom:12px}
+.group-photos button{position:relative;padding:0;border:3px solid transparent;border-radius:12px;background:none;overflow:hidden;cursor:pointer;opacity:.55}
+.group-photos button[aria-pressed=true]{border-color:#153562;opacity:1}
+.group-photos button[aria-pressed=true]::after{content:"✓";position:absolute;top:4px;inset-inline-end:4px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#153562;color:#fff;font-weight:700}
+.group-photos img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.group-list li{display:grid;gap:10px;padding:14px;background:#fff;border:1px solid #e3e0d6;border-radius:14px}
+.group-list li.is-posted{background:#f2f7f2}
+.group-list li.is-posted small:first-of-type{color:#1c5a21;font-weight:700}
+.group-list li.is-asked{border:2px solid #153562}
+.group-list a.button{justify-content:center;text-align:center}
+.group-ask{display:flex;flex-wrap:wrap;gap:8px}
+.group-ask p{flex-basis:100%;margin:0;font-weight:700}
+.group-ask .button{flex:1}
+.group-undo{justify-self:start;min-height:44px;padding:0;border:0;background:none;color:#153562;font:inherit;text-decoration:underline;cursor:pointer}
+.group-copy{position:fixed;top:0;opacity:0;font-size:16px}
+.groups-main .button.danger{color:#b3261e;border-color:#b3261e}
+.scout-top .office-brand small{color:#53645a}
+#group-form,.group-list li{scroll-margin-top:130px}
