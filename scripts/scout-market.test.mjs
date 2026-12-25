@@ -45,3 +45,14 @@ test("government room medians are a rough fallback, also for rent", () => {
   const town2 = {settlementName: "גדרה", trends: {rooms: [{numRooms: 4, hasDeals: 1, graphData: [g("settlementPrice", 2000000)]}, {numRooms: 5, hasDeals: 1, graphData: [g("settlementPrice", 3000000)]}]}};
   assert.equal(govBasis({...rent, deal: "sale", rooms: 4.5, price: 1}, town2, null).price, 2500000);
 });
+
+test("office deals and the government median must agree, or there is no verdict", () => {
+  const g = (key, price) => ({[key]: price, year: 2026, month: 6});
+  const town = p => ({settlementName: "גדרה", trends: {rooms: [{numRooms: 4, hasDeals: 1, graphData: [g("settlementPrice", p)]}]}});
+  const l = sale({price: 2040000});
+  const snap = snapshotBasis(l, snapshots, asOf);
+  const agree = marketCheck(l, {snap, gov: govBasis(l, town(2100000), null), asOf});
+  assert.equal(agree.tone, "near"); assert.equal(agree.confirmed, true); assert.match(agree.label, /שני מקורות מסכימים/);
+  const clash = marketCheck(l, {snap, gov: govBasis(l, town(1500000), null), asOf});
+  assert.equal(clash.tone, "unknown"); assert.match(clash.label, /לא מסכימים/);
+});

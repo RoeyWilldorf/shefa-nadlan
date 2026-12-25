@@ -93,10 +93,18 @@ export function marketCheck(l, {snap = null, gov = null, asOf = ""} = {}) {
     if (!ref) { ref = gov.price; rough = true; }
   }
   if (!ref) return {tone: "unknown", label: "⚪ אין מספיק נתונים להשוואה", basis: [...basis.filter(b => !b.startsWith("אין עסקאות")), `אין עסקאות דומות בנתוני המשרד ואין חציון מתאים מאתר הנדל״ן הממשלתי${l.deal==="rent"?" לשכירות":""}.`]};
-  const diff = l.price / ref - 1, wide = rough ? 0.15 : 0.1;
-  const tone = diff > wide + 0.1 ? "high" : diff > wide ? "abit" : diff < -wide ? "low" : "near";
+  const verdict = (price, wide) => { const d = l.price / price - 1; return {diff: d, tone: d > wide + 0.1 ? "high" : d > wide ? "abit" : d < -wide ? "low" : "near"}; };
+  const main = verdict(ref, rough ? 0.15 : 0.1);
+  // The office's deal records are a partial sample (they miss some recent sales), so when the
+  // government median exists too, a verdict stands only if both sources agree.
+  const check = !rough && gov ? verdict(gov.price, 0.15) : null;
+  if (check && check.tone !== main.tone) {
+    basis.push(`לפי עסקאות המשרד ${pct(main.diff)}, לפי החציון הממשלתי ${pct(check.diff)}. המקורות לא מסכימים, לכן אין כאן קביעה. כדאי לבדוק עסקאות ברחוב באתר הנדל״ן הממשלתי.`);
+    return {tone: "unknown", diff: main.diff, rough: true, label: "⚪ המקורות לא מסכימים, צריך בדיקה ידנית", basis};
+  }
+  const {tone, diff} = main;
   const label = {near: "✅ קרוב למחיר השוק", abit: "🟡 מעט מעל השוק", high: "🔴 גבוה מהשוק", low: "🔵 מתחת לשוק"}[tone];
-  return {tone, diff, rough, label: `${label} (${pct(diff)}${rough ? ", השוואה גסה" : ""})`, basis};
+  return {tone, diff, rough, confirmed: Boolean(check), label: `${label} (${pct(diff)}${rough ? ", השוואה גסה" : check ? ", שני מקורות מסכימים" : ", מקור אחד"})`, basis};
 }
 
 // Order for the "send" list: near-market first, then below, unknown, a bit high, high.
