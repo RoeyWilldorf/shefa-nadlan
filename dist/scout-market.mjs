@@ -54,27 +54,23 @@ export function snapshotBasis(l, snapshots, asOf) {
   };
 }
 
-// Government medians for the listing's room count (neighborhood first, then town).
+// Government medians for the listing's room count (neighborhood first, then town). The site only
+// publishes some room counts (in Gedera 3, 4 and 5); a 4.5-room flat gets the mean of 4 and 5.
+// With no matching room count there is no comparison: the all-properties median mixes flats and
+// houses and is too far off to judge one listing.
 export function govBasis(l, town, hood) {
-  if (!town || !l.price) return null;
-  const group = propertyGroup(l.kind);
-  if (group === "none") return null;
-  const rooms = Math.round(Number(l.rooms) || 0);
-  const pick = page => {
-    const list = page?.trends?.rooms || [];
-    return (group === "apartment" && rooms && list.find(r => Number(r.numRooms) === rooms && r.hasDeals)) || list.find(r => r.numRooms === "all");
+  if (!town || !l.price || propertyGroup(l.kind) !== "apartment") return null;
+  const rooms = Number(l.rooms) || 0;
+  if (!rooms) return null;
+  const want = rooms % 1 ? [Math.floor(rooms), Math.ceil(rooms)] : [rooms];
+  const median = (page, key) => {
+    const points = want.map(n => (page?.trends?.rooms || []).find(r => Number(r.numRooms) === n && r.hasDeals)).map(r => r && latest(r.graphData, key));
+    return points.every(Boolean) ? {price: points.reduce((a, p) => a + p.price, 0) / points.length, when: points[0].when} : null;
   };
-  const h = hood && pick(hood), c = pick(town);
-  const near = h && latest(h.graphData, "neighborhoodPrice");
-  const city = c && latest(c.graphData, "settlementPrice");
-  const use = near || city;
+  const near = hood && median(hood, "neighborhoodPrice");
+  const use = near || median(town, "settlementPrice");
   if (!use) return null;
-  const entry = near ? h : c;
-  return {
-    kind: "gov", price: use.price, when: use.when, rent: l.deal === "rent",
-    place: near ? `שכונת ${hood.neighborhoodName}` : town.settlementName,
-    rooms: Number(entry.numRooms) > 0 ? Number(entry.numRooms) : null,
-  };
+  return {kind: "gov", price: use.price, when: use.when, rent: l.deal === "rent", place: near ? `שכונת ${hood.neighborhoodName}` : town.settlementName, rooms};
 }
 
 const pct = v => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
@@ -93,8 +89,8 @@ export function marketCheck(l, {snap = null, gov = null, asOf = ""} = {}) {
     basis.push(`${snap.count} עסקאות מכר בשטח ${snap.areaFrom}-${snap.areaTo} מ״ר ב${l.city} (${day(snap.from)} עד ${day(snap.to)})${snap.sameStreet ? `, ${snap.sameStreet} מהן ברחוב` : ""}: חציון ${nis(snap.perMeter)} למ״ר, כלומר כ-${nis(snap.estimate)} ל-${l.area} מ״ר. נתוני עסקאות עד ${day(asOf)}.`);
   } else if (snap) basis.push(snap.count?`רק ${snap.count} עסקאות בשטח דומה ב${l.city} בנתוני המשרד (צריך לפחות ${MIN_DEALS}).`:`אין עסקאות בשטח דומה ב${l.city} בנתוני המשרד.`);
   if (gov) {
-    basis.push(`חציון ${gov.rent ? "שכר דירה" : "עסקאות"} ${gov.rooms ? `ל-${gov.rooms} חדרים` : "לכל הנכסים"} ב${gov.place}: ${nis(gov.price)}${gov.rent ? " לחודש" : ""} (${gov.when}, אתר הנדל״ן הממשלתי).`);
-    if (!ref) { ref = gov.price; rough = true; if (!gov.rooms) basis.push("ההשוואה לא לפי מספר חדרים, לכן גסה מאוד."); }
+    basis.push(`חציון ${gov.rent ? "שכר דירה" : "עסקאות"} ל-${gov.rooms} חדרים ב${gov.place}: ${nis(gov.price)}${gov.rent ? " לחודש" : ""} (${gov.when}, אתר הנדל״ן הממשלתי).`);
+    if (!ref) { ref = gov.price; rough = true; }
   }
   if (!ref) return {tone: "unknown", label: "⚪ אין מספיק נתונים להשוואה", basis: [...basis.filter(b => !b.startsWith("אין עסקאות")), `אין עסקאות דומות בנתוני המשרד ואין חציון מתאים מאתר הנדל״ן הממשלתי${l.deal==="rent"?" לשכירות":""}.`]};
   const diff = l.price / ref - 1, wide = rough ? 0.15 : 0.1;

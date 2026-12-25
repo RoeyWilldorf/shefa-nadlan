@@ -3,7 +3,7 @@ import {ownerMessage,defaultTemplates,replyTemplates,FOLLOWUP_DAYS,listingLink,s
 import {preparePhoto} from "./photo-enhance.mjs?v=2";
 import {chosenFacts} from "./hood.mjs";
 import {sourceAsOf,snapshots} from "./market-data.mjs";
-import {marketCheck,snapshotBasis,govBasis,loadGov,govKey,toneRank} from "./scout-market.mjs";
+import {marketCheck,snapshotBasis,govBasis,loadGov,govKey,toneRank} from "./scout-market.mjs?v=2";
 
 const view=document.getElementById("scout-view");
 const status=document.getElementById("scout-status");

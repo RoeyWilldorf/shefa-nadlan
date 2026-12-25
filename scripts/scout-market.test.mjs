@@ -40,4 +40,8 @@ test("government room medians are a rough fallback, also for rent", () => {
   const m = marketCheck(rent, {gov});
   assert.equal(m.tone, "near"); assert.equal(m.rough, true); assert.match(m.label, /השוואה גסה/); assert.match(m.basis[0], /שכר דירה ל-4 חדרים בגדרה/);
   assert.equal(propertyGroup("קוטג׳"), "house");
+  assert.equal(govBasis({...rent, rooms: 2}, town, null), null);
+  assert.equal(govBasis({...rent, kind: "בית פרטי"}, town, null), null);
+  const town2 = {settlementName: "גדרה", trends: {rooms: [{numRooms: 4, hasDeals: 1, graphData: [g("settlementPrice", 2000000)]}, {numRooms: 5, hasDeals: 1, graphData: [g("settlementPrice", 3000000)]}]}};
+  assert.equal(govBasis({...rent, deal: "sale", rooms: 4.5, price: 1}, town2, null).price, 2500000);
 });
