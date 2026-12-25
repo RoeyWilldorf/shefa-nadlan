@@ -7,7 +7,7 @@ const israelDay=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Jerusalem"})
 
 function sourceOf(request,url) {
   const utm=url.searchParams.get("utm_source");
-  if (utm) return {facebook:"Facebook",instagram:"Instagram",whatsapp:"WhatsApp",marketplace:"Marketplace",story:"סטוריז",landing:"דף נחיתה"}[utm]||utm.slice(0,40);
+  if (utm) return {facebook:"Facebook","facebook-group":"קבוצות פייסבוק",instagram:"Instagram",whatsapp:"WhatsApp",marketplace:"Marketplace",story:"סטוריז",landing:"דף נחיתה"}[utm]||utm.slice(0,40);
   const referer=request.headers.get("referer");
   if (!referer) return "כניסה ישירה";
   try {
