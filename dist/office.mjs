@@ -4,6 +4,7 @@ import {bindBrandStudio} from "./brand-studio.mjs";
 import {withBrandContacts} from "./brand.mjs";
 import {mountProspects} from "./prospect-office.mjs";
 import {officeOperations} from "./operations-office.mjs";
+import {chosenFacts} from "./hood.mjs";
 
 const byId=id=>document.getElementById(id);
 const view=byId("office-view");
@@ -181,7 +182,7 @@ async function socialPanel() {
   const notice=params.get("social")==="ok"?'<p class="office-success">✅ החשבון חובר בהצלחה.</p>':params.get("social")==="error"?`<p class="office-error">החיבור לא הושלם. ${safe(params.get("reason")||"נסו שוב.")}</p>`:"";
   const posts=data.posts.length?`<details class="office-history"><summary>פרסומים אחרונים</summary><ul>${data.posts.map(p=>{const prop=state.properties.find(x=>x.id===p.property_id);return `<li>${p.network==="facebook"?"פייסבוק":"אינסטגרם"} · ${safe(prop?.title||"נכס")} · ${p.error?`<span class="office-error">נכשל: ${safe(p.error)}</span>`:"פורסם ✅"} · ${stamp(p.at)}</li>`;}).join("")}</ul></details>`:"";
   if(!data.configured) box.innerHTML=`<h2>פרסום אוטומטי בפייסבוק ובאינסטגרם</h2><p class="office-small">כדי להפעיל צריך הגדרה חד-פעמית של אפליקציה בפייסבוק (FB_APP_ID ו-FB_APP_SECRET). אחרי ההגדרה יופיע כאן כפתור חיבור.</p>`;
-  else if(!data.connected) box.innerHTML=`<h2>פרסום אוטומטי בפייסבוק ובאינסטגרם</h2>${notice}<p class="office-small">חברו את עמוד הפייסבוק (וחשבון האינסטגרם העסקי שמקושר אליו). מרגע החיבור, כל נכס שמתפרסם באתר עם תמונה יפורסם גם ברשתות.</p>${actionRow('<a class="button primary" href="/office/social/connect">חיבור לפייסבוק ואינסטגרם</a>')}`;
+  else if(!data.connected) box.innerHTML=`<h2>פרסום אוטומטי בפייסבוק ובאינסטגרם</h2>${notice}<p class="office-small">חברו את עמוד הפייסבוק (וחשבון האינסטגרם העסקי שמקושר אליו). אחרי החיבור שום נכס לא מתפרסם ברשתות בלי אישור, אלא אם מפעילים כאן פרסום אוטומטי.</p>${actionRow('<a class="button primary" href="/office/social/connect">חיבור לפייסבוק ואינסטגרם</a>')}`;
   else box.innerHTML=`<h2>פרסום אוטומטי בפייסבוק ובאינסטגרם</h2>${notice}
     <p>מחובר לעמוד <b>${safe(data.page)}</b>${data.instagram?` ולאינסטגרם <b>@${safe(data.instagram)}</b>`:' · <span class="office-error">לא נמצא חשבון אינסטגרם עסקי מקושר לעמוד</span>'}</p>
     ${data.pages.length>1?`<div class="office-fields">${select("social-page","עמוד לפרסום",Object.fromEntries(data.pages.map(p=>[p.id,p.name])),data.selected)}</div>`:""}
@@ -215,6 +216,7 @@ function controls(p) {
   ${input("agent","סוכן אחראי · פנימי",internal.agent,'maxlength="100"')}${select("status","סטטוס נכס",propertyStates,p?.status??"draft")}
   ${area("description","תיאור שיווקי",p?.description)}
   <div class="wide office-ai-inline"><button type="button" class="button outline" data-ai-describe>✨ שיפור התיאור עם AI</button><span class="office-small" role="status" aria-live="polite"></span></div>
+  <div class="wide" data-hood-box></div>
   ${area("notes","הערות משרדיות · פנימי",internal.notes,3500)}
   <label class="office-check wide"><input name="verified" type="checkbox" ${p?.verified?"checked":""}> פרטי הנכס אומתו</label>`;
 }
@@ -633,8 +635,10 @@ document.addEventListener("click",async event=>{
   const form=button.closest("form"), note=button.parentElement.querySelector("[role=status]");
   const values=Object.fromEntries(new FormData(form));
   const previous=form.elements.description.value;
-  button.disabled=true;note.textContent="ה-AI כותב תיאור…";
+  button.disabled=true;note.textContent="אוסף את יתרונות השכונה…";
   try {
+    values.hoodFacts=await chosenFacts(form.querySelector("[data-hood-box]"),values.town,values.neighborhood);
+    note.textContent="ה-AI כותב תיאור…";
     const response=await fetch("/api/office/ai-describe",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
     const result=await response.json().catch(()=>({}));
     if(!response.ok) throw Error(result.error??"השיפור נכשל.");

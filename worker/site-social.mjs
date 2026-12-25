@@ -36,7 +36,10 @@ export async function socialStatus(env) {
 }
 
 export function connectRedirect(env,origin,state,{messages=false}={}) {
-  const params=new URLSearchParams({client_id:env.FB_APP_ID,redirect_uri:`${origin}/office/social/callback`,state,scope:SCOPES+(messages?MESSAGE_SCOPES:""),response_type:"code"});
+  // Facebook Login for Business can require a saved configuration, which then replaces the scope list.
+  // The configuration must issue a User access token, because the callback lists the pages with /me/accounts.
+  const access=env.FB_LOGIN_CONFIG_ID?{config_id:env.FB_LOGIN_CONFIG_ID}:{scope:SCOPES+(messages?MESSAGE_SCOPES:"")};
+  const params=new URLSearchParams({client_id:env.FB_APP_ID,redirect_uri:`${origin}/office/social/callback`,state,...access,response_type:"code"});
   return `https://www.facebook.com/${version(env)}/dialog/oauth?${params}`;
 }
 
@@ -48,7 +51,7 @@ export async function connectCallback(env,origin,code) {
   const pages=(accounts.data||[]).map(p=>({id:p.id,name:p.name,token:p.access_token,ig_id:p.instagram_business_account?.id||"",ig_username:p.instagram_business_account?.username||""}));
   if (!pages.length) throw Error("לא נמצא עמוד פייסבוק שאתה מנהל. ודא שבחרת את עמוד שפע נדל״ן בחלון ההרשאות.");
   const page=pages.find(p=>/שפע|shefa/i.test(p.name))||pages[0];
-  await env.DB.prepare(`INSERT INTO site_social (id,page_id,page_name,page_token,ig_id,ig_username,pages_json,auto,connected_at) VALUES ('meta',?,?,?,?,?,?,1,?)
+  await env.DB.prepare(`INSERT INTO site_social (id,page_id,page_name,page_token,ig_id,ig_username,pages_json,auto,connected_at) VALUES ('meta',?,?,?,?,?,?,0,?)
     ON CONFLICT(id) DO UPDATE SET page_id=excluded.page_id,page_name=excluded.page_name,page_token=excluded.page_token,ig_id=excluded.ig_id,
     ig_username=excluded.ig_username,pages_json=excluded.pages_json,connected_at=excluded.connected_at`)
     .bind(page.id,page.name,page.token,page.ig_id,page.ig_username,JSON.stringify(pages),new Date().toISOString()).run();

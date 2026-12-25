@@ -175,11 +175,22 @@ test("Facebook/Instagram: connect stores the page token server-side and publishi
     assert.equal(start.status,303);
     assert.match(start.headers.get("location"),/facebook\.com\/v\d+\.\d+\/dialog\/oauth.*pages_manage_posts/);
     const state=start.headers.get("set-cookie").match(/shefa_oauth=([^;]+)/)[1];
+    env.FB_LOGIN_CONFIG_ID="cfg9";
+    const byConfig=new URL((await call("/office/social/connect?messages=1",{headers:{cookie}})).headers.get("location")).searchParams;
+    delete env.FB_LOGIN_CONFIG_ID;
+    assert.deepEqual([byConfig.get("config_id"),byConfig.get("scope")],["cfg9",null]);
     assert.equal((await call(`/office/social/callback?code=abc&state=wrong`,{headers:{cookie:`${cookie}; shefa_oauth=${state}`}})).headers.get("location"),"/office?social=error#marketing");
-    const done=await call(`/office/social/callback?code=abc&state=${state}`,{headers:{cookie:`${cookie}; shefa_oauth=${state}`}});
+    // Coming back from Facebook the browser omits the Strict session cookie, so the page reloads itself once.
+    const returned=await call(`/office/social/callback?code=abc&state=${state}`,{headers:{cookie:`shefa_oauth=${state}`}});
+    assert.equal(returned.status,200);
+    const again=(await returned.text()).match(/url=([^"]+)"/)[1].replaceAll("&amp;","&");
+    assert.equal(again,`/office/social/callback?code=abc&state=${state}&again=1`);
+    assert.equal((await call(again,{headers:{cookie:`shefa_oauth=${state}`}})).headers.get("location"),"/login","reloads only once");
+    assert.equal((await call(`/office/social/callback?code=abc&state=${state}`)).headers.get("location"),"/login","a visitor without the state cookie gets the login page");
+    const done=await call(again,{headers:{cookie:`${cookie}; shefa_oauth=${state}`}});
     assert.equal(done.headers.get("location"),"/office?social=ok#marketing");
     const status=await (await call("/api/office/social",{headers:{cookie}})).json();
-    assert.equal(status.page,"שפע נדל״ן"); assert.equal(status.instagram,"shefanadlan");
+    assert.equal(status.page,"שפע נדל״ן"); assert.equal(status.instagram,"shefanadlan"); assert.equal(status.auto,false,"nothing is published without approval until it is switched on");
     assert.ok(!JSON.stringify(status).includes("page-token"),"the token never goes to the browser");
 
     const json={cookie,Origin:origin,"Content-Type":"application/json"};

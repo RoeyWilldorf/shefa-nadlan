@@ -107,3 +107,10 @@
 .office-success{color:#1d6b3a;font-weight:700}
 #social-panel{margin-bottom:14px}
 .office-ai-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:-4px}
+
+fieldset.hood-facts.hood-facts{min-width:0;border:1px solid #cfd8d2;border-radius:12px;background:#fff;padding:10px 14px;margin:10px 0}
+.hood-facts legend{font-weight:700;padding:0 6px}
+.hood-fact{padding:7px 0;border-top:1px solid #eef1ee}
+.hood-fact label{display:inline-flex;align-items:center;gap:8px;margin-inline-end:8px;cursor:pointer}
+.hood-fact input[type=checkbox]{width:20px;height:20px;min-height:0;margin:0}
+.hood-fact a{color:#153562;overflow-wrap:anywhere}
