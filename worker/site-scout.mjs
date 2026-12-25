@@ -366,6 +366,9 @@ export async function morningReport(env,origin,now=new Date()) {
   ]);
   const {results:due}=await db.prepare(`SELECT * FROM scout_listings WHERE ad_type='private' AND dup_of IS NULL AND contacted_at IS NOT NULL AND contacted_at<=? AND followup_at IS NULL
     AND stage='contacted' AND last_seen>=? ORDER BY contacted_at LIMIT 40`).bind(followupDue(now),new Date(now.getTime()-GONE_DAYS*86400000).toISOString()).all();
+  const waiting=(await db.prepare(`SELECT count(*) AS n FROM scout_listings l WHERE l.ad_type='private' AND l.dup_of IS NULL AND l.city='גדרה' AND l.contacted_at IS NULL
+    AND l.stage NOT IN ('optout','not_relevant','signed') AND l.last_seen>=?
+    AND NOT EXISTS(SELECT 1 FROM scout_listings o WHERE ${PHONE("o")}<>'' AND ${PHONE("o")}=${PHONE("l")} AND (o.contacted_at IS NOT NULL OR o.stage='optout'))`).bind(new Date(now.getTime()-GONE_DAYS*86400000).toISOString()).first())?.n||0;
   const lastRun=await getState(db,"last_run");
   const lastOk=await getState(db,"last_ok");
   const stale=!lastOk||Date.parse(lastOk)<now.getTime()-6*3600000;
@@ -373,8 +376,9 @@ export async function morningReport(env,origin,now=new Date()) {
   const section=(title,list,drop)=>list.length?`<h3 style="margin:20px 0 4px">${title} (${list.length})</h3><table style="border-collapse:collapse;width:100%">${list.map(l=>card(l,origin,drop)).join("")}</table>`:"";
   const warning=stale?`<p style="background:#fdecea;color:#8a1c14;padding:10px 12px;border-radius:8px">⚠️ הסורק לא הצליח לקרוא את יד2 ב-6 השעות האחרונות${lastRun?.error?` (${esc(lastRun.error)})`:""}. ייתכן שחסרים נכסים בדוח.</p>`:"";
   const body=`${warning}<p style="font-size:17px"><b>${fresh.length}</b> נכסים חדשים ללא תיווך · <b>${sales.length}</b> למכירה · <b>${rents.length}</b> להשכרה${drops.length?` · <b>${drops.length}</b> ירידות מחיר`:""}</p>
+    ${waiting?`<p>💬 <b>${waiting}</b> בעלי נכסים פרטיים בגדרה עוד לא קיבלו הודעה. ההודעות מוכנות בכפתור ״הודעות מוכנות לכל הנכסים בגדרה״.</p>`:""}
     ${fresh.length||drops.length||due.length?"":"<p>לא עלו נכסים פרטיים חדשים באזור מאז הדוח הקודם.</p>"}
-    ${section("🏠 חדשים למכירה",sales)}${section("🔑 חדשים להשכרה",rents)}${section("📉 בעלים שהורידו מחיר",drops,true)}${section(`🎁 הגיע הזמן להודעת המשך עם מבצע (עברו ${FOLLOWUP_DAYS} יום מהפנייה)`,due)}
+    ${section("🏠 חדשים למכירה",sales)}${section("🔑 חדשים להשכרה",rents)}${section("📉 בעלים שהורידו מחיר",drops,true)}${section(`🔁 לא ענו: הגיע הזמן להודעת המשך (עברו ${FOLLOWUP_DAYS} יום מהפנייה)`,due)}
     <p style="color:#53645a;margin-top:16px">טלפון הבעלים מופיע במודעה (ביד2 ובמדלן הוא מוסתר עד לחיצה). במסך הסורק מדביקים אותו ולוחצים על WhatsApp. ההודעה המותאמת (מכירה או השכרה) נפתחת מוכנה, ושולחים אותה בעצמכם.</p>`;
   const html=`<div dir="rtl" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#20372e;max-width:640px">
     <h2 style="margin:0 0 12px;color:#153562">☀️ בוקר טוב! נכסים ללא תיווך בגדרה והסביבה (יד2 + מדלן)</h2>${body}
@@ -386,9 +390,9 @@ export async function morningReport(env,origin,now=new Date()) {
   if (whatsappReady(env)) {
     const short=fresh.slice(0,12).map(l=>`• ${line(l)} · ${l.city}${l.street?` (${l.street})`:""} · ${priceText(l)}${l.deal==="rent"?" · להשכרה":""}`);
     const text=[`☀️ בוקר טוב! ${fresh.length} נכסים חדשים ללא תיווך (${sales.length} מכירה, ${rents.length} השכרה)${drops.length?`, ${drops.length} ירידות מחיר`:""}.`,
-      ...short,fresh.length>12?`ועוד ${fresh.length-12}…`:"",due.length?`🎁 ${due.length} בעלים מחכים להודעת המשך עם מבצע.`:"",stale?"⚠️ הסורק לא הצליח לקרוא את יד2 לאחרונה.":"",`לפרטים והודעות מוכנות לבעלים: ${origin}/office/scout`].filter(Boolean).join("\n");
+      ...short,fresh.length>12?`ועוד ${fresh.length-12}…`:"",due.length?`🔁 ${due.length} בעלים מחכים להודעת המשך.`:"",waiting?`💬 ${waiting} בעלים בגדרה עוד לא קיבלו הודעה (ההודעות מוכנות במערכת).`:"",stale?"⚠️ הסורק לא הצליח לקרוא את יד2 לאחרונה.":"",`לפרטים והודעות מוכנות לבעלים: ${origin}/office/scout`].filter(Boolean).join("\n");
     wa=await sendWhatsApp(env,text).catch(()=>false);
   }
   if (mail||wa) await putState(db,"reported_at",until).run();
-  return {sent:Boolean(mail||wa),mail:Boolean(mail),whatsapp:Boolean(wa),fresh:fresh.length,drops:drops.length,followups:due.length};
+  return {sent:Boolean(mail||wa),mail:Boolean(mail),whatsapp:Boolean(wa),fresh:fresh.length,drops:drops.length,followups:due.length,waiting};
 }
