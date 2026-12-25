@@ -8,8 +8,29 @@ export const DAY_LIMIT=8;    // posts in 24 hours before the page suggests stopp
 const DAY=86400000;
 
 const same=town=>String(town??"").replace(/[^א-תa-z0-9]/gi,"").replace(/^קרית/,"קריית").toLowerCase();
-// A group with no towns covers every area.
-export const groupFits=(group,property)=>(!group.deal||group.deal===property.deal)&&(!group.towns.length||group.towns.some(t=>same(t)===same(property.town)));
+const inHood=(hoods,property)=>hoods.some(h=>same(property.neighborhood).includes(same(h)));
+// A group with no towns covers every area. A neighbourhood group takes only properties of its neighbourhoods.
+export const groupFits=(group,property)=>(!group.deal||group.deal===property.deal)&&(!group.towns.length||group.towns.some(t=>same(t)===same(property.town)))
+  &&(!group.rules?.hoods||inHood(group.rules.hoods,property));
+
+// Best first: the property's own neighbourhood, then property groups before community boards, then local ones, then by activity.
+export function groupsFor(groups,property) {
+  const score=g=>(g.rules?.hoods?4:0)+(g.rules?.general?0:2)+(g.towns.length&&g.towns.length<=3?1:0)-(g.rules&&g.rules.posts<100?2:0);
+  return groups.filter(g=>groupFits(g,property)).sort((a,b)=>score(b)-score(a)||(b.rules?.posts??0)-(a.rules?.posts??0)||a.name.localeCompare(b.name,"he"));
+}
+
+// Why the group's own rules do not allow a post right now, or "".
+const dayNames={Sun:"ראשון",Mon:"שני",Tue:"שלישי",Wed:"רביעי",Thu:"חמישי",Fri:"שישי",Sat:"שבת"};
+export function groupWait(group,posts,now=Date.now()) {
+  const {days,until=24,every}=group.rules??{};
+  if (days) {
+    const parts=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Jerusalem",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(now).map(p=>[p.type,p.value]));
+    if (!days.includes(parts.weekday)||Number(parts.hour)>=until) return `אפשר לפרסם בה רק בימי ${days.map(d=>dayNames[d]).join(" ו")}${until<24?` עד ${until}:00`:""}.`;
+  }
+  const last=every&&Math.max(0,...posts.filter(p=>p.group_id===group.id).map(p=>Date.parse(p.at)));
+  if (last&&now-last<every*DAY) return `כבר פרסמתם בה ${every===1?"ביממה האחרונה":"השבוע"}. אפשר שוב ב-${new Intl.DateTimeFormat("he-IL",{timeZone:"Asia/Jerusalem",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}).format(last+every*DAY)}.`;
+  return "";
+}
 
 // Accepts whatever the Facebook app or the address bar gives, also inside a sentence.
 export function groupUrl(text) {
@@ -18,10 +39,10 @@ export function groupUrl(text) {
   return `https://www.facebook.com/${found[1].toLowerCase()}/${found[2]}`;
 }
 
-export function groupState(posts,groupId,propertyId,now=Date.now()) {
+export function groupState(posts,groupId,propertyId,now=Date.now(),once=false) {
   const last=posts.filter(p=>p.group_id===groupId&&p.property_id===propertyId).sort((a,b)=>b.at.localeCompare(a.at))[0];
   if (!last) return {posted:false,last:null};
-  return {posted:now-Date.parse(last.at)<REPEAT_DAYS*DAY,last};
+  return {posted:once||now-Date.parse(last.at)<REPEAT_DAYS*DAY,last};
 }
 export const postsToday=(posts,now=Date.now())=>posts.filter(p=>now-Date.parse(p.at)<DAY).length;
 

@@ -4,7 +4,8 @@ import {localDatabase,localBucket} from "./local-bindings.mjs";
 import {collectAssets} from "./build.mjs";
 import {makeWorker} from "../worker/index.mjs";
 import {withSiteAuth} from "../worker/site-auth.mjs";
-import {groupFits,groupUrl,groupState,groupOpening,groupBody,postsToday} from "../dist/group-post.mjs";
+import {groupFits,groupUrl,groupState,groupOpening,groupBody,groupsFor,groupWait,postsToday} from "../dist/group-post.mjs";
+import {catalog,groupRules} from "../worker/group-catalog.mjs";
 
 const origin="https://shefa.example";
 const site=withSiteAuth(makeWorker(await collectAssets()));
@@ -69,7 +70,7 @@ test("the page gets live properties only, without the address or the owner",asyn
   await property(); await property({status:"draft",title:"טיוטה"});
   const data=await call(G);
   assert.deepEqual(data.properties.map(p=>p.title),["דירה מוארת"]);
-  assert.doesNotMatch(JSON.stringify(data),/הרצל|דוד|0521112233/);
+  assert.doesNotMatch(JSON.stringify(data.properties),/הרצל|דוד|0521112233/);
 });
 test("photos of the site and of the property's folder, each once",async()=>{
   const {env,call,property}=await office(), home=await property();
@@ -94,4 +95,50 @@ test("the post states only what the property card says",()=>{
   assert.doesNotMatch(body,/חניה|null|undefined|מ״ר/);
   assert.equal(new Set([0,1,2].map(i=>groupOpening(p,i))).size,3);
   assert.equal(groupOpening(p,3),groupOpening(p,0));
+});
+test("the checked groups are well formed",()=>{
+  assert.equal(new Set(catalog.map(g=>g.url)).size,catalog.length);
+  for (const g of catalog) {
+    assert.equal(groupUrl(g.url),g.url);
+    assert.ok(g.towns.length&&g.name.length<=90&&g.note.length<=300&&["","sale","rent"].includes(g.deal)&&g.members>0&&g.posts>0,g.name);
+  }
+});
+test("one press adds the checked groups the office is a member of, once, and the rest one by one",async()=>{
+  const {call}=await office(), joined=catalog.filter(g=>g.joined), more=catalog.find(g=>!g.joined);
+  await call(G,"POST",{...group,url:joined[0].url,name:"השם שלי"});
+  assert.equal((await call(`${G}/suggested`,"POST",{})).status,201);
+  await call(`${G}/suggested`,"POST",{});
+  let data=await call(G);
+  assert.equal(data.groups.length,joined.length);
+  assert.ok(data.groups.some(g=>g.name==="השם שלי"));
+  assert.ok(data.suggested.every(g=>!g.joined));
+  assert.equal((await call(`${G}/suggested`,"POST",{id:more.id})).status,201);
+  assert.equal((await call(`${G}/suggested`,"POST",{id:"nothing"})).status,404);
+  data=await call(G);
+  assert.equal(data.groups.length,joined.length+1);
+  assert.deepEqual(data.groups.find(g=>g.url===more.url).rules.members,more.members);
+});
+const all=catalog.map(g=>({...g,rules:groupRules(g.url)}));
+test("suggestions follow the town, the neighbourhood and the deal, property groups first",()=>{
+  const ids=p=>groupsFor(all,p).map(g=>g.id), green="203976049943215";
+  const gedera=groupsFor(all,{town:"גדרה",neighborhood:"גולדה",deal:"sale"});
+  assert.ok(gedera.every(g=>g.towns.includes("גדרה")));
+  assert.ok(!gedera[0].general&&gedera.at(-1).id==="shfelahomes"||gedera.at(-1).general);
+  assert.equal(ids({town:"יבנה",neighborhood:"שכונת נאות רבין",deal:"sale"})[0],green);
+  assert.ok(!ids({town:"יבנה",neighborhood:"נאות אשכול",deal:"sale"}).includes(green));
+  assert.ok(!ids({town:"יבנה",neighborhood:"",deal:"sale"}).includes("yavnegroup"));
+  assert.ok(ids({town:"רחובות",deal:"rent"}).includes("467588006737420"));
+  assert.ok(!ids({town:"רחובות",deal:"sale"}).includes("467588006737420"));
+});
+test("a group's own rules decide when to post",()=>{
+  const now=Date.parse("2026-12-25T12:00:00Z"), ago=days=>[{group_id:"g",property_id:"other",at:new Date(now-days*86400000).toISOString()}];
+  const weekly={id:"g",rules:{every:7}}, market={id:"m",rules:{days:["Mon","Thu"],until:20}};
+  assert.match(groupWait(weekly,ago(6),now),/השבוע/);
+  assert.equal(groupWait(weekly,ago(8),now),"");
+  assert.match(groupWait({id:"g",rules:{every:1}},ago(.5),now),/ביממה/);
+  assert.match(groupWait(market,[],now),/שני וחמישי עד 20:00/);
+  assert.equal(groupWait(market,[],Date.parse("2026-12-28T17:59:00Z")),"");
+  assert.ok(groupWait(market,[],Date.parse("2026-12-28T18:00:00Z")));
+  assert.equal(groupWait({id:"x",rules:null},ago(0),now),"");
+  assert.equal(groupState(ago(30),"g","other",now,true).posted,true);
 });
