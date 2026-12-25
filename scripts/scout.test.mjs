@@ -82,9 +82,13 @@ test("a blocked page stops the scan and is reported", async () => {
 
 test("owner messages differ for sale and rent and fill in the details", () => {
   const sale=ownerMessage({deal:"sale",owner_name:"מוטי",kind:"דירה",rooms:4,city:"גדרה",street:"לילך"},{},"שרל");
-  assert.match(sale,/^שלום מוטי/); assert.match(sale,/כאן שרל/); assert.match(sale,/דירה 4 חד׳ בגדרה למכירה ברחוב לילך/); assert.match(sale,/הערכת שווי/); assert.match(sale,/הסר/);
+  assert.match(sale,/^(היי|שלום) מוטי, כאן שרל/); assert.match(sale,/דירה 4 חד׳ בגדרה למכירה ברחוב לילך\. היא עדיין רלוונטית\?/); assert.match(sale,/הערכת מחיר/); assert.match(sale,/ולא אפנה שוב/);
   const rent=ownerMessage({deal:"rent",kind:"דירה",city:"יבנה"});
-  assert.match(rent,/^שלום 👋/); assert.match(rent,/שוכרים/); assert.doesNotMatch(rent,/\{/);
+  assert.match(rent,/^(היי|שלום), כאן רועי/); assert.match(rent,/שוכר/); assert.doesNotMatch(rent,/\{/);
+  const openings=new Set(["aaaa1","bbbb2","cccc3","dddd4","eeee5"].map(token=>ownerMessage({token,deal:"sale",city:"גדרה"}).split(",")[0]));
+  assert.equal(openings.size,2,"two openings in turn");
+  assert.match(ownerMessage({deal:"sale"},{},"רועי","reply_yes"),/15 דקות/);
+  assert.match(ownerMessage({deal:"sale"},{},"רועי","reply_no_broker"),/בלי תיווך|לפרסם לבד/);
   assert.equal(waNumber("052-750 4037"),"972527504037"); assert.equal(waNumber("08-123"),"");
 });
 
@@ -111,6 +115,7 @@ test("one first message per owner (also by phone across ads), one follow-up afte
     await env.DB.prepare("UPDATE scout_listings SET last_seen=?").bind("2026-12-16T04:00:00Z").run();
     const report=await morningReport({...env,RESEND_API_KEY:"k",NOTIFY_EMAIL:"o@example.invalid"},"https://x.test",new Date("2026-12-16T05:00:00Z"));
     assert.equal(report.followups,1);
+    assert.equal(report.waiting,0,"own02 has the same phone as own01, who was contacted");
     assert.match(mails[0].html,/הודעת המשך/);
   } finally { globalThis.fetch=realFetch; }
 
@@ -120,7 +125,8 @@ test("one first message per owner (also by phone across ads), one follow-up afte
   await scoutUpdate(env,"own02",{stage:"optout"});
   assert.equal((await scoutUpdate(env,"own01",{sent:"followup"})).status,409,"opt-out on the same phone blocks everything");
   const follow=ownerMessage({deal:"sale",owner_name:"דנה",kind:"דירה",city:"גדרה"},{},"רועי","followup",new Date("2026-12-16T10:00:00Z"));
-  assert.match(follow,/לפני כשבועיים/); assert.match(follow,/עד 23\.12/); assert.match(follow,/הסר/);
+  assert.match(follow,/רק בודק אם דירה בגדרה עדיין למכירה/); assert.match(follow,/לא אטריד יותר/);
+  assert.match(ownerMessage({deal:"sale"},{followup_sale:"מבצע עד {תאריך} לבעלי נכסים שמצטרפים"},"רועי","followup",new Date("2026-12-16T10:00:00Z")),/עד 23\.12/);
 });
 
 const bulletin=(id,price,type="private",extra={})=>({id,type:"bulletin",firstTimeSeen:"2026-12-20T17:37:52.000Z",dealType:"unitBuy",

@@ -53,3 +53,12 @@
 .badge.src{background:#153562;color:#fff}.badge.also{background:#fff;border:1px solid #9fb0c9;color:#153562;text-decoration:none}
 .scout-manual{background:#fff;border:1px solid #e3e0d6;border-radius:14px;padding:10px 14px;margin:10px 0}
 .scout-manual summary{cursor:pointer;font-weight:700;color:#153562}
+.scout-preset{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:6px 0 12px}
+.scout-why{margin:4px 0;color:#6b4e00;font-weight:700;font-size:.9rem}
+.scout-market{margin:.25rem 0;font-size:.92rem}
+.scout-market summary{cursor:pointer;font-weight:600}
+.scout-market ul{margin:.3rem 0;padding-inline-start:1.2rem}
+.scout-market.tone-high summary{color:#b42318}
+.scout-market.tone-near summary{color:#067647}
+.scout-market.tone-unknown summary{color:#555}
+.scout-market-note{background:#f6f7f9;border-radius:8px;padding:.6rem .8rem}
