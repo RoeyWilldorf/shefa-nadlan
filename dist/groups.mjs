@@ -1,6 +1,6 @@
 // Office page /office/groups: posting a property to the Facebook groups of its area. Facebook does not let
 // any system post to groups, so each press copies the text and opens the next group, and a person pastes it.
-import {groupFits,groupState,groupOpening,groupBody,listingLink,postsToday,REPEAT_DAYS,DAY_LIMIT} from "./group-post.mjs?v=1";
+import {groupsFor,groupWait,groupState,groupOpening,groupBody,listingLink,postsToday,REPEAT_DAYS,DAY_LIMIT} from "./group-post.mjs?v=2";
 import {towns as officeTowns} from "./listings.mjs";
 
 const view=document.getElementById("groups-view"), status=document.getElementById("scout-status");
@@ -36,18 +36,25 @@ const draft={
   get(id) { try { return JSON.parse(sessionStorage.getItem(`shefa-group-text-${id}`)); } catch { return null; } },
   keep() { try { sessionStorage.setItem(`shefa-group-text-${route()}`,JSON.stringify({body,withLink})); } catch {} },
 };
-const fitting=property=>data.groups.filter(g=>groupFits(g,property));
+const fitting=property=>groupsFor(data.groups,property);
+const stateOf=(g,p)=>groupState(data.posts,g.id,p.id,Date.now(),g.rules?.once);
+const mine=()=>data.suggested.filter(g=>g.joined);
+const toJoin=property=>groupsFor(data.suggested.filter(g=>!g.joined),property);
+const number=new Intl.NumberFormat("he-IL");
+const about=g=>g.rules?`<small>${g.rules.general?"קבוצה כללית":"קבוצת נדל״ן"} · ${number.format(g.rules.members)} חברים · ${g.rules.posts>=10000?"מעל ":""}${number.format(g.rules.posts)} פוסטים בחודש</small>`:"";
+const rulesLine=g=>g.note?`<small>כללי הקבוצה: ${esc(g.note)}</small>`:"";
+const addMine=()=>`<div class="group-tip"><p><b>${count(mine().length,"קבוצה אחת שכבר בדקנו","קבוצות שכבר בדקנו")}</b> ואתם חברים בהן: הכללים, הפעילות והאזור של כל אחת. לחיצה אחת מוסיפה את כולן, ואפשר לשנות או להסיר אחר כך.</p><button type="button" class="button primary" data-act="add-mine">הוספת ${count(mine().length,"הקבוצה","הקבוצות")}</button></div>`;
 const property=()=>data.properties.find(p=>p.id===route());
 
 // ---------------- choosing a property ----------------
 function showProperties() {
   const line=p=>{
-    const groups=fitting(p), done=groups.filter(g=>groupState(data.posts,g.id,p.id).posted).length;
+    const groups=fitting(p), done=groups.filter(g=>stateOf(g,p).posted).length;
     const note=!groups.length?"אין עדיין קבוצה לאזור הזה":done===groups.length?`✓ פורסם בכל ${groups.length===1?"הקבוצה המתאימה":`${groups.length} הקבוצות`}`:`${count(groups.length,"קבוצה מתאימה","קבוצות מתאימות")}${done?`, פורסם ב-${done}`:""}`;
     return `<li><a class="group-property" href="#${p.id}">${p.cover?`<img src="/listing-media/${p.cover}" alt="" loading="lazy">`:'<span class="group-noimage">🏠</span>'}<span><strong>${esc(p.title)}</strong><small>${esc(p.town)} · ${p.deal==="rent"?"השכרה":"מכירה"}</small><small>${note}</small></span></a></li>`;
   };
   view.innerHTML=`<h1>איזה נכס לפרסם בקבוצות?</h1>
-    ${data.groups.length?"":`<div class="group-tip"><p><b>קודם מוסיפים קבוצות.</b> פעם אחת רושמים את הקבוצות שאתם חברים בהן ולאיזה אזור כל אחת מתאימה, ומאז המערכת בוחרת לבד לכל נכס.</p><a class="button primary" href="#groups">הוספת קבוצות</a></div>`}
+    ${data.groups.length?"":mine().length?addMine():`<div class="group-tip"><p><b>קודם מוסיפים קבוצות.</b> פעם אחת רושמים את הקבוצות שאתם חברים בהן ולאיזה אזור כל אחת מתאימה, ומאז המערכת בוחרת לבד לכל נכס.</p><a class="button primary" href="#groups">הוספת קבוצות</a></div>`}
     ${data.properties.length?`<ul class="group-properties">${data.properties.map(line).join("")}</ul>`:'<p class="scout-empty">אין כרגע נכסים פעילים. נכס מופיע כאן אחרי שהסטטוס שלו ״פעיל״ או ״במשא ומתן״.</p>'}`;
 }
 
@@ -73,22 +80,24 @@ function drawPhotos() {
     <button type="button" class="button outline" data-act="photos" ${picked.size?"":"disabled"}>${shareFiles?"התמונות מוכנות, לחצו לשמירה":`שמירת ${count(picked.size,"תמונה אחת","תמונות")}`}</button>
     ${apple?'<p class="office-small">בחלון שנפתח בוחרים ״שמירת תמונות״.</p>':""}`;
 }
-const postText=(p,index)=>[groupOpening(p,index),body.trim(),withLink?listingLink(location.origin,p.id):""].filter(Boolean).join("\n\n");
+const postText=(p,index,group)=>[groupOpening(p,index),body.trim(),withLink&&group?.rules?.links!==false?listingLink(location.origin,p.id):""].filter(Boolean).join("\n\n");
 function drawGroups() {
   const p=property(), box=document.getElementById("group-list");
   if (!p||!box) return;
   const groups=fitting(p), waiting=pending.get(), today=postsToday(data.posts);
-  if (!groups.length) { box.innerHTML=`<div class="group-tip"><p>אין ברשימה קבוצה שמתאימה ל${p.deal==="rent"?"השכרה":"מכירה"} ב${esc(p.town)}.</p><a class="button primary" href="#groups">הוספת קבוצה</a></div>`; return; }
-  const states=groups.map(g=>groupState(data.posts,g.id,p.id)), next=states.findIndex(s=>!s.posted);
+  const more=toJoin(p), join=more.length?`<div class="group-tip"><p>${more.length===1?"יש עוד קבוצה אחת שמתאימה לנכס הזה, ואתם עדיין לא חברים בה.":`יש עוד ${more.length} קבוצות שמתאימות לנכס הזה, ואתם עדיין לא חברים בהן.`}</p><a class="button outline" href="#join">לקבוצות שכדאי להצטרף אליהן</a></div>`:"";
+  if (!groups.length) { box.innerHTML=`${join}<div class="group-tip"><p>אין ברשימה קבוצה שמתאימה ל${p.deal==="rent"?"השכרה":"מכירה"} ב${esc(p.town)}.</p><a class="button primary" href="#groups">הוספת קבוצה</a></div>`; return; }
+  const states=groups.map(g=>{const state=stateOf(g,p);return {...state,wait:state.posted?"":groupWait(g,data.posts)};}), next=states.findIndex(s=>!s.posted&&!s.wait), open=states.some(s=>s.wait);
   box.innerHTML=`${today>=DAY_LIMIT?`<p class="group-warning">ב-24 השעות האחרונות סימנתם ${today} פרסומים. כדאי לעצור ולהמשיך מחר, כי הרבה פוסטים ברצף עלולים לגרום לפייסבוק להגביל את החשבון.</p>`:""}
-    ${next<0?`<p class="group-done">✓ הנכס פורסם בכל הקבוצות שמתאימות לו. אפשר לפרסם שוב אחרי ${REPEAT_DAYS} ימים.</p>`:""}
+    ${next<0&&open?`<p class="group-done">✓ זהו להיום. לקבוצות שנשארו יש כללים שמאפשרים פרסום רק מאוחר יותר.</p>`:next<0?`<p class="group-done">✓ הנכס פורסם בכל הקבוצות שמתאימות לו. אפשר לפרסם שוב אחרי ${REPEAT_DAYS} ימים.</p>`:""}
     <ol class="group-list">${groups.map((g,i)=>{
-      const {posted,last}=states[i], asked=!posted&&waiting?.group===g.id&&waiting.property===p.id;
+      const {posted,last,wait}=states[i], asked=!posted&&waiting?.group===g.id&&waiting.property===p.id;
       return `<li class="${posted?"is-posted":asked?"is-asked":""}" id="g-${g.id}"><div><strong>${esc(g.name)}</strong>
-        ${posted?`<small>✓ פורסם ב-${day(last.at)}</small>`:last?`<small>פורסם ב-${day(last.at)}, אפשר שוב</small>`:""}${g.note?`<small>כללי הקבוצה: ${esc(g.note)}</small>`:""}</div>
+        ${posted?`<small>✓ פורסם ב-${day(last.at)}</small>`:last?`<small>פורסם ב-${day(last.at)}, אפשר שוב</small>`:""}${about(g)}${rulesLine(g)}</div>
         ${posted?`<button type="button" class="group-undo" data-act="undo" data-id="${last.id}">ביטול הסימון</button>`
         :asked?`<div class="group-ask"><p>פרסמתם בקבוצה הזו?</p><button type="button" class="button primary" data-act="posted" data-id="${g.id}">כן, פרסמתי</button><button type="button" class="button outline" data-act="not-yet">עוד לא</button></div>`
-        :`<a class="button ${i===next&&!waitingHere(waiting,groups,states,p)?"primary":"outline"}" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" data-open="${g.id}" data-index="${i}">העתקה ופתיחת הקבוצה</a>`}</li>`;}).join("")}</ol>`;
+        :wait?`<p class="group-wait">⏳ ${esc(wait)}</p>`
+        :`<a class="button ${i===next&&!waitingHere(waiting,groups,states,p)?"primary":"outline"}" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer" data-open="${g.id}" data-index="${i}">העתקה ופתיחת הקבוצה</a>`}</li>`;}).join("")}</ol>${join}`;
 }
 // While one group waits for an answer, no other button is the main one.
 const waitingHere=(waiting,groups,states,p)=>waiting?.property===p.id&&groups.some((g,i)=>g.id===waiting.group&&!states[i].posted);
@@ -142,6 +151,8 @@ const actions={
     pending.set(null); drawGroups(); say("נרשם ✓");
     document.querySelector("#group-list a.primary")?.focus();
   },
+  async "add-mine"() { await api("/suggested","POST",{}); await show(); say("הקבוצות נוספו ✓"); },
+  async joined(button) { await api("/suggested","POST",{id:button.dataset.id}); await show(); say("הקבוצה נוספה לרשימה ✓"); },
   "not-yet"() { pending.set(null); drawGroups(); },
   async undo(button) { await api(`/posts/${button.dataset.id}`,"DELETE"); data=await api(); drawGroups(); say("הסימון בוטל."); },
   edit(button) { editing=data.groups.find(g=>g.id===button.dataset.id); showGroups(); document.getElementById("group-form").scrollIntoView({block:"start"}); },
@@ -156,7 +167,7 @@ const actions={
 // ---------------- the list of groups ----------------
 function showGroups() {
   const g=editing, chosen=new Set(g?.towns??[]), names=[...new Set([...officeTowns,...data.properties.map(p=>p.town),...data.groups.flatMap(x=>x.towns)])];
-  view.innerHTML=`<h1>הקבוצות שלי</h1>
+  view.innerHTML=`<h1>הקבוצות שלי</h1>${mine().length?addMine():""}
     <form id="group-form" class="group-step"><h2>${g?"עריכת קבוצה":"הוספת קבוצה"}</h2>
       <label class="field"><span>קישור לקבוצה</span><input name="url" dir="ltr" required maxlength="500" value="${esc(g?.url)}" placeholder="facebook.com/groups/…"></label>
       <details class="office-small"><summary>איך מעתיקים את הקישור?</summary><p>פותחים את הקבוצה בפייסבוק. במחשב מעתיקים את הכתובת שלמעלה. בטלפון לוחצים בדף הקבוצה על שיתוף ובוחרים ״העתקת קישור״.</p></details>
@@ -166,15 +177,24 @@ function showGroups() {
       <label class="field"><span>מה מפרסמים בה?</span><select name="deal">${Object.entries(dealNames).map(([k,v])=>`<option value="${k}" ${k===(g?.deal??"")?"selected":""}>${v}</option>`).join("")}</select></label>
       <label class="field"><span>כללי הקבוצה (לא חובה)</span><input name="note" maxlength="300" value="${esc(g?.note)}" placeholder="לדוגמה: מתווכים רק בימי ראשון"></label>
       <div class="office-actions"><button class="button primary" type="submit">${g?"שמירה":"הוספה לרשימה"}</button>${g?'<button class="button outline" type="button" data-act="cancel">ביטול</button>':""}</div></form>
-    ${data.groups.length?`<h2>${count(data.groups.length,"קבוצה אחת ברשימה","קבוצות ברשימה")}</h2><ul class="group-list">${data.groups.map(x=>`<li><div><strong>${esc(x.name)}</strong><small>${esc(x.towns.join(", ")||"כל האזורים")} · ${dealNames[x.deal]}</small>${x.note?`<small>כללי הקבוצה: ${esc(x.note)}</small>`:""}</div>
+    ${data.groups.length?`<h2>${count(data.groups.length,"קבוצה אחת ברשימה","קבוצות ברשימה")}</h2><ul class="group-list">${data.groups.map(x=>`<li><div><strong>${esc(x.name)}</strong><small>${esc(x.towns.join(", ")||"כל האזורים")} · ${dealNames[x.deal]}</small>${about(x)}${rulesLine(x)}</div>
       <div class="office-actions"><button type="button" class="button outline" data-act="edit" data-id="${x.id}">עריכה</button><button type="button" class="button outline danger" data-act="remove" data-id="${x.id}">הסרה</button></div></li>`).join("")}</ul>`:""}`;
+}
+
+// ---------------- checked groups the office has not joined ----------------
+function showJoin() {
+  const reach=g=>g.rules.members*g.rules.posts, groups=data.suggested.filter(g=>!g.joined).sort((a,b)=>reach(b)-reach(a));
+  view.innerHTML=`<h1>קבוצות שכדאי להצטרף אליהן</h1>
+    ${groups.length?`<p>הגדולות והפעילות ביותר למעלה. נבדקו ב-${day(data.checked)}: פעילות, מתאימות לנכסים באזור, ולא מצאנו בהן כלל שאוסר על מתווכים. נכנסים, לוחצים בפייסבוק ״הצטרפות״, ואחרי שמאשרים אתכם מסמנים כאן.</p>`:'<p class="scout-empty">אין כרגע קבוצות נוספות ברשימה.</p>'}
+    <ul class="group-list">${groups.map(g=>`<li><div><strong>${esc(g.name)}</strong>${about(g)}<small>מתאימה ל: ${esc(g.towns.slice(0,6).join(", ")||"כל האזורים")}${g.towns.length>6?" ועוד":""}</small>${rulesLine(g)}</div>
+      <div class="group-ask"><a class="button primary" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">פתיחת הקבוצה</a><button type="button" class="button outline" data-act="joined" data-id="${esc(g.id)}">כבר הצטרפתי</button></div></li>`).join("")}</ul>`;
 }
 
 view.addEventListener("click",async event=>{
   const open=event.target.closest("[data-open]");
   if (open) {
     const p=property();
-    if (!copyNow(postText(p,Number(open.dataset.index)))) { event.preventDefault(); return say("ההעתקה לא הצליחה. סמנו את הטקסט והעתיקו ידנית.",true); }
+    if (!copyNow(postText(p,Number(open.dataset.index),data.groups.find(g=>g.id===open.dataset.open)))) { event.preventDefault(); return say("ההעתקה לא הצליחה. סמנו את הטקסט והעתיקו ידנית.",true); }
     pending.set({property:p.id,group:open.dataset.open});
     say("הטקסט הועתק ✓"); setTimeout(drawGroups,400); // after the link itself has opened
     return;
@@ -214,13 +234,13 @@ view.addEventListener("submit",async event=>{
 });
 
 async function show() {
-  const page=route(), tab=page==="groups"?"groups":"post";
+  const page=route(), tab=["groups","join"].includes(page)?page:"post";
   document.querySelectorAll("[data-tab]").forEach(a=>a.dataset.tab===tab?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current"));
   try {
     data=await api();
     if (route()!==page) return;
-    if (page==="groups") showGroups(); else if (page) await showProperty(); else showProperties();
+    if (page==="groups") showGroups(); else if (page==="join") showJoin(); else if (page) await showProperty(); else showProperties();
   } catch(error) { say(error.message,true); }
 }
-window.addEventListener("hashchange",()=>{ editing=null; say(""); window.scrollTo(0,0); show(); });
+window.addEventListener("hashchange",()=>{ editing=null; say(""); window.scrollTo({top:0,behavior:"instant"}); show(); });
 show();
