@@ -40,4 +40,29 @@ test("government room medians are a rough fallback, also for rent", () => {
   const m = marketCheck(rent, {gov});
   assert.equal(m.tone, "near"); assert.equal(m.rough, true); assert.match(m.label, /השוואה גסה/); assert.match(m.basis[0], /שכר דירה ל-4 חדרים בגדרה/);
   assert.equal(propertyGroup("קוטג׳"), "house");
+  assert.equal(govBasis({...rent, rooms: 2}, town, null), null);
+  assert.equal(govBasis({...rent, kind: "בית פרטי"}, town, null), null);
+  const town2 = {settlementName: "גדרה", trends: {rooms: [{numRooms: 4, hasDeals: 1, graphData: [g("settlementPrice", 2000000)]}, {numRooms: 5, hasDeals: 1, graphData: [g("settlementPrice", 3000000)]}]}};
+  assert.equal(govBasis({...rent, deal: "sale", rooms: 4.5, price: 1}, town2, null).price, 2500000);
+});
+
+test("office deals and the government median must agree, or there is no verdict", () => {
+  const g = (key, price) => ({[key]: price, year: 2026, month: 6});
+  const town = p => ({settlementName: "גדרה", trends: {rooms: [{numRooms: 4, hasDeals: 1, graphData: [g("settlementPrice", p)]}]}});
+  const l = sale({price: 2040000});
+  const snap = snapshotBasis(l, snapshots, asOf);
+  const agree = marketCheck(l, {snap, gov: govBasis(l, town(2100000), null), asOf});
+  assert.equal(agree.tone, "near"); assert.equal(agree.confirmed, true); assert.match(agree.label, /שני מקורות מסכימים/);
+  const clash = marketCheck(l, {snap, gov: govBasis(l, town(1500000), null), asOf});
+  assert.equal(clash.tone, "unknown"); assert.match(clash.label, /לא מסכימים/);
+});
+
+test("garden, ground-floor, roof and penthouse flats get no automatic verdict", () => {
+  for (const extra of [{kind: "דירת גן"}, {kind: "גג/פנטהאוז"}, {kind: "דירה", floor: 0}]) {
+    const l = sale({price: 2040000, ...extra});
+    const m = marketCheck(l, {snap: snapshotBasis(l, snapshots, asOf), asOf});
+    assert.equal(m.tone, "unknown"); assert.match(m.label, /בדיקה נפרדת/);
+  }
+  const regular = sale({price: 2040000, floor: 3});
+  assert.equal(marketCheck(regular, {snap: snapshotBasis(regular, snapshots, asOf), asOf}).tone, "near");
 });

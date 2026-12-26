@@ -17,6 +17,9 @@ const townKey = city => snapshotTowns[city] || Object.entries(snapshotTowns).fin
 
 export const propertyGroup = kind => /מגרש|קרקע|חניה|מחסן|עסק|משרד/.test(kind || "") ? "none" : /בית|קוטג|וילה|משפחתי|משק/.test(kind || "") ? "house" : "apartment";
 
+// Ground-floor, garden, roof and penthouse flats are priced differently from regular ones, and the
+// deal data does not tell them apart, so they get no automatic verdict.
+export const specialUnit = l => /גן|גג|פנטהאוז|פנטהאוס|דופלקס|קרקע/.test(l.kind || "") || (propertyGroup(l.kind) === "apartment" && l.floor === 0);
 const median = values => {
   const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
@@ -54,27 +57,23 @@ export function snapshotBasis(l, snapshots, asOf) {
   };
 }
 
-// Government medians for the listing's room count (neighborhood first, then town).
+// Government medians for the listing's room count (neighborhood first, then town). The site only
+// publishes some room counts (in Gedera 3, 4 and 5); a 4.5-room flat gets the mean of 4 and 5.
+// With no matching room count there is no comparison: the all-properties median mixes flats and
+// houses and is too far off to judge one listing.
 export function govBasis(l, town, hood) {
-  if (!town || !l.price) return null;
-  const group = propertyGroup(l.kind);
-  if (group === "none") return null;
-  const rooms = Math.round(Number(l.rooms) || 0);
-  const pick = page => {
-    const list = page?.trends?.rooms || [];
-    return (group === "apartment" && rooms && list.find(r => Number(r.numRooms) === rooms && r.hasDeals)) || list.find(r => r.numRooms === "all");
+  if (!town || !l.price || propertyGroup(l.kind) !== "apartment") return null;
+  const rooms = Number(l.rooms) || 0;
+  if (!rooms) return null;
+  const want = rooms % 1 ? [Math.floor(rooms), Math.ceil(rooms)] : [rooms];
+  const median = (page, key) => {
+    const points = want.map(n => (page?.trends?.rooms || []).find(r => Number(r.numRooms) === n && r.hasDeals)).map(r => r && latest(r.graphData, key));
+    return points.every(Boolean) ? {price: points.reduce((a, p) => a + p.price, 0) / points.length, when: points[0].when} : null;
   };
-  const h = hood && pick(hood), c = pick(town);
-  const near = h && latest(h.graphData, "neighborhoodPrice");
-  const city = c && latest(c.graphData, "settlementPrice");
-  const use = near || city;
+  const near = hood && median(hood, "neighborhoodPrice");
+  const use = near || median(town, "settlementPrice");
   if (!use) return null;
-  const entry = near ? h : c;
-  return {
-    kind: "gov", price: use.price, when: use.when, rent: l.deal === "rent",
-    place: near ? `שכונת ${hood.neighborhoodName}` : town.settlementName,
-    rooms: Number(entry.numRooms) > 0 ? Number(entry.numRooms) : null,
-  };
+  return {kind: "gov", price: use.price, when: use.when, rent: l.deal === "rent", place: near ? `שכונת ${hood.neighborhoodName}` : town.settlementName, rooms};
 }
 
 const pct = v => `${v > 0 ? "+" : ""}${Math.round(v * 100)}%`;
@@ -86,6 +85,7 @@ const day = iso => iso.split("-").reverse().join(".");
 export function marketCheck(l, {snap = null, gov = null, asOf = ""} = {}) {
   if (!l.price) return {tone: "unknown", label: "אין מחיר במודעה", basis: []};
   if (propertyGroup(l.kind) === "none") return {tone: "unknown", label: "אין השוואה לסוג נכס זה", basis: []};
+  if (specialUnit(l)) return {tone: "unknown", label: "⚪ דירת גן, קרקע או גג: צריך בדיקה נפרדת", basis: ["המחיר של דירות קרקע, גן, גג ופנטהאוז שונה מדירות רגילות, ונתוני העסקאות לא מפרידים ביניהן. כדאי להשוות רק לעסקאות של דירות מאותו סוג, באותו בניין או ברחוב."]};
   const basis = [];
   let ref = null, rough = false;
   if (snap?.count >= MIN_DEALS) {
@@ -93,14 +93,22 @@ export function marketCheck(l, {snap = null, gov = null, asOf = ""} = {}) {
     basis.push(`${snap.count} עסקאות מכר בשטח ${snap.areaFrom}-${snap.areaTo} מ״ר ב${l.city} (${day(snap.from)} עד ${day(snap.to)})${snap.sameStreet ? `, ${snap.sameStreet} מהן ברחוב` : ""}: חציון ${nis(snap.perMeter)} למ״ר, כלומר כ-${nis(snap.estimate)} ל-${l.area} מ״ר. נתוני עסקאות עד ${day(asOf)}.`);
   } else if (snap) basis.push(snap.count?`רק ${snap.count} עסקאות בשטח דומה ב${l.city} בנתוני המשרד (צריך לפחות ${MIN_DEALS}).`:`אין עסקאות בשטח דומה ב${l.city} בנתוני המשרד.`);
   if (gov) {
-    basis.push(`חציון ${gov.rent ? "שכר דירה" : "עסקאות"} ${gov.rooms ? `ל-${gov.rooms} חדרים` : "לכל הנכסים"} ב${gov.place}: ${nis(gov.price)}${gov.rent ? " לחודש" : ""} (${gov.when}, אתר הנדל״ן הממשלתי).`);
-    if (!ref) { ref = gov.price; rough = true; if (!gov.rooms) basis.push("ההשוואה לא לפי מספר חדרים, לכן גסה מאוד."); }
+    basis.push(`חציון ${gov.rent ? "שכר דירה" : "עסקאות"} ל-${gov.rooms} חדרים ב${gov.place}: ${nis(gov.price)}${gov.rent ? " לחודש" : ""} (${gov.when}, אתר הנדל״ן הממשלתי).`);
+    if (!ref) { ref = gov.price; rough = true; }
   }
   if (!ref) return {tone: "unknown", label: "⚪ אין מספיק נתונים להשוואה", basis: [...basis.filter(b => !b.startsWith("אין עסקאות")), `אין עסקאות דומות בנתוני המשרד ואין חציון מתאים מאתר הנדל״ן הממשלתי${l.deal==="rent"?" לשכירות":""}.`]};
-  const diff = l.price / ref - 1, wide = rough ? 0.15 : 0.1;
-  const tone = diff > wide + 0.1 ? "high" : diff > wide ? "abit" : diff < -wide ? "low" : "near";
+  const verdict = (price, wide) => { const d = l.price / price - 1; return {diff: d, tone: d > wide + 0.1 ? "high" : d > wide ? "abit" : d < -wide ? "low" : "near"}; };
+  const main = verdict(ref, rough ? 0.15 : 0.1);
+  // The office's deal records are a partial sample (they miss some recent sales), so when the
+  // government median exists too, a verdict stands only if both sources agree.
+  const check = !rough && gov ? verdict(gov.price, 0.15) : null;
+  if (check && check.tone !== main.tone) {
+    basis.push(`לפי עסקאות המשרד ${pct(main.diff)}, לפי החציון הממשלתי ${pct(check.diff)}. המקורות לא מסכימים, לכן אין כאן קביעה. כדאי לבדוק עסקאות ברחוב באתר הנדל״ן הממשלתי.`);
+    return {tone: "unknown", diff: main.diff, rough: true, label: "⚪ המקורות לא מסכימים, צריך בדיקה ידנית", basis};
+  }
+  const {tone, diff} = main;
   const label = {near: "✅ קרוב למחיר השוק", abit: "🟡 מעט מעל השוק", high: "🔴 גבוה מהשוק", low: "🔵 מתחת לשוק"}[tone];
-  return {tone, diff, rough, label: `${label} (${pct(diff)}${rough ? ", השוואה גסה" : ""})`, basis};
+  return {tone, diff, rough, confirmed: Boolean(check), label: `${label} (${pct(diff)}${rough ? ", השוואה גסה" : check ? ", שני מקורות מסכימים" : ", מקור אחד"})`, basis};
 }
 
 // Order for the "send" list: near-market first, then below, unknown, a bit high, high.
