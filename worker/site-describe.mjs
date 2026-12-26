@@ -2,7 +2,8 @@
 // Step 1: a vision model lists only what can be seen in the photos (kitchen, light, balcony, finish...).
 // Step 2: the Hebrew copywriter writes the ad from the office's facts + those observations.
 // The office sees the observations and can fix them before writing again, so nothing invented gets published.
-import {MODELS,channelGuide,toneGuide,parseCopy,hoodFacts,hoodLines,hoodRule} from "./site-growth.mjs";
+import {channelGuide,toneGuide,hoodFacts,hoodLines,hoodRule} from "./site-growth.mjs";
+import {writeChecked,missingDetails,sellingRules,copyFormat} from "./copy-writer.mjs";
 
 const VISION_MODELS=["@cf/google/gemma-4-26b-a4b-it","@cf/google/gemma-3-12b-it","@cf/meta/llama-4-scout-17b-16e-instruct"];
 const LEGACY_VISION="@cf/meta/llama-3.2-11b-vision-instruct";
@@ -75,13 +76,10 @@ export async function describeFromPhotos(env,data) {
 ${hoodRule}
 - הבלט את היתרונות שרואים בתמונות (אור, מרחב, גימור, מטבח, מרפסת, נוף) כי הם מה שמוכר את הנכס.
 - אל תציין כתובת מדויקת, שם בעלים או טלפונים. בלי הבטחות ובלי הגזמות.
-- פורמט: בשורה הראשונה כותרת קצרה (עד 12 מילים), שורה ריקה, ואחריה גוף הטקסט בלבד. בלי markdown.`;
-  const user=`ערוץ: ${channelGuide[channel]}\nטון: ${toneGuide[tone]}\n\nפרטי הנכס:\n${factLines(facts)}\n\nמה רואים בתמונות:\n${features}`;
-  for (const model of MODELS) {
-    try {
-      const copy=parseCopy(answer(await env.AI.run(model,{messages:[{role:"system",content:system},{role:"user",content:user}],max_tokens:1800,temperature:0.7})));
-      if (copy.title&&copy.body.length>15) return reply({...copy,features,model,visionModel});
-    } catch {}
-  }
+${sellingRules}
+${copyFormat}`;
+  const source=`${factLines(facts)}\n\nמה רואים בתמונות:\n${features}`;
+  const copy=await writeChecked(env,{system,user:`ערוץ: ${channelGuide[channel]}\nטון: ${toneGuide[tone]}\n\nפרטי הנכס:\n${source}`,source});
+  if (copy) return reply({...copy,features,visionModel,missing:missingDetails(facts,source)});
   return reply({features,error:"התמונות נותחו, אבל כתיבת הטקסט לא הצליחה כרגע. לחצו שוב על ״כתיבה מחדש״."},502);
 }

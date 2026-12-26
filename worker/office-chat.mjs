@@ -120,8 +120,8 @@ async function askWorkersAi(env,chat,onText) {
   return null;
 }
 
-// One plain answer without tools, for the workers of the team page. null when no model is available.
-export async function plainAnswer(env,{system,messages}) {
+// One plain answer from Claude without tools. null when there is no key or Claude didn't answer.
+export async function claudeAnswer(env,{system,messages}) {
   if (claudeReady(env)) try {
     const model=env.ANTHROPIC_MODEL||CLAUDE_MODEL, client=new Anthropic({apiKey:env.ANTHROPIC_API_KEY,maxRetries:1,timeout:18000});
     const answer=await client.beta.messages.create({model,max_tokens:4000,system,messages,output_config:{effort:"low"},cache_control:{type:"ephemeral"},
@@ -129,6 +129,12 @@ export async function plainAnswer(env,{system,messages}) {
     const said=answer.stop_reason==="end_turn"?answer.content.filter(b=>b.type==="text").map(b=>b.text).join("\n").trim():"";
     if (said) return said;
   } catch(error) { console.error("plain_claude_failed",error?.status,error?.message); }
+  return null;
+}
+// The same for the workers of the team page, with the free model as a second choice.
+export async function plainAnswer(env,{system,messages}) {
+  const claude=await claudeAnswer(env,{system,messages});
+  if (claude) return claude;
   if (env.AI) for (const model of FREE_MODELS) {
     try {
       const said=fromWorkersAi(await env.AI.run(model,{messages:[{role:"system",content:system},...messages],max_tokens:2500,temperature:0.3})).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();

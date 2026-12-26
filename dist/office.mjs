@@ -5,6 +5,7 @@ import {withBrandContacts} from "./brand.mjs";
 import {mountProspects} from "./prospect-office.mjs";
 import {officeOperations} from "./operations-office.mjs";
 import {chosenFacts} from "./hood.mjs";
+import {showCopyOptions} from "./copy-options.mjs";
 
 const byId=id=>document.getElementById(id);
 const view=byId("office-view");
@@ -216,6 +217,7 @@ function controls(p) {
   ${input("agent","סוכן אחראי · פנימי",internal.agent,'maxlength="100"')}${select("status","סטטוס נכס",propertyStates,p?.status??"draft")}
   ${area("description","תיאור שיווקי",p?.description)}
   <div class="wide office-ai-inline"><button type="button" class="button outline" data-ai-describe>✨ שיפור התיאור עם AI</button><span class="office-small" role="status" aria-live="polite"></span></div>
+  <div class="wide" data-copy-options></div>
   <div class="wide" data-hood-box></div>
   ${area("notes","הערות משרדיות · פנימי",internal.notes,3500)}
   <label class="office-check wide"><input name="verified" type="checkbox" ${p?.verified?"checked":""}> פרטי הנכס אומתו</label>`;
@@ -532,7 +534,7 @@ async function studio(form) {
     <p class="office-small">ה-AI כותב נוסח חדש לפי פרטי הנכס והערוץ שנבחר, ומכניס אותו לטופס למעלה לעריכה. הוא מנוסח רק מהעובדות שהוזנו בנכס - כדאי לעבור על הטקסט לפני פרסום.</p>
     <div class="office-fields">${select("ai-tone","סגנון",{warm:"חם ומזמין",luxury:"יוקרתי",investor:"למשקיעים",urgent:"הזדמנות"},"warm")}</div>
     ${actionRow('<button type="button" class="button primary" id="ai-draft">✨ כתיבת נוסח עם AI</button>')}
-    <p class="office-small" id="ai-status" role="status" aria-live="polite"></p></section><section class="brand-studio"></section>`;
+    <p class="office-small" id="ai-status" role="status" aria-live="polite"></p><div id="ai-options"></div></section><section class="brand-studio"></section>`;
     bindBrandStudio(areaNode.querySelector(".brand-studio"),property,files,channel);
     const editor=byId("studio-edit");
     editor.addEventListener("submit",async event=>{
@@ -572,6 +574,7 @@ async function studio(form) {
         editor.elements.title.value=result.title;
         editor.elements.body.value=withBrandContacts(result.body);
         editor.elements.status.value="draft";
+        showCopyOptions(byId("ai-options"),result,editor.elements.title);
         aiStatus.textContent="הנוסח מוכן בטופס למעלה. אפשר לערוך, לשמור ולהעתיק. אפשר ללחוץ שוב לקבלת גרסה אחרת.";
         editor.elements.title.focus();
       } catch(problem) {aiStatus.textContent=problem.message;}
@@ -628,6 +631,7 @@ dialog.addEventListener("close",()=>{dialog.removeAttribute("aria-labelledby");e
 window.addEventListener("hashchange",()=>{if(currentPage()==="marketing"&&byId("studio-draft")?.children.length)return;render();byId("office-heading").focus();});
 await refresh();
 
+const aiTexts=new WeakMap();
 // "שיפור התיאור עם AI" in the property editor: rewrites the marketing description from the form's facts.
 document.addEventListener("click",async event=>{
   const button=event.target.closest("[data-ai-describe]");
@@ -635,6 +639,9 @@ document.addEventListener("click",async event=>{
   const form=button.closest("form"), note=button.parentElement.querySelector("[role=status]");
   const values=Object.fromEntries(new FormData(form));
   const previous=form.elements.description.value;
+  // The AI's own unedited text is not a source of facts: rewrite from what the office wrote before it.
+  const own=aiTexts.get(form);
+  if(own?.body===previous) values.description=own.source;
   button.disabled=true;note.textContent="אוסף את יתרונות השכונה…";
   try {
     values.hoodFacts=await chosenFacts(form.querySelector("[data-hood-box]"),values.town,values.neighborhood);
@@ -643,7 +650,9 @@ document.addEventListener("click",async event=>{
     const result=await response.json().catch(()=>({}));
     if(!response.ok) throw Error(result.error??"השיפור נכשל.");
     form.elements.description.value=result.body;
+    aiTexts.set(form,{body:form.elements.description.value,source:values.description});
     if(!form.elements.title.value.trim()) form.elements.title.value=result.title;
+    showCopyOptions(form.querySelector("[data-copy-options]"),result,form.elements.title);
     note.innerHTML='התיאור עודכן - כדאי לעבור עליו לפני השמירה. <button type="button" class="text-button" data-ai-undo>ביטול</button>';
     note.querySelector("[data-ai-undo]").onclick=()=>{form.elements.description.value=previous;note.textContent="התיאור הקודם הוחזר.";};
   } catch(problem) {note.textContent=problem.message;}
