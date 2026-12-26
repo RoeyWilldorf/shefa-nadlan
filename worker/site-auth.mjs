@@ -25,6 +25,7 @@ import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scou
 import {describeFromPhotos} from "./site-describe.mjs";
 import {officeChat,chatPage} from "./office-chat.mjs";
 import {photoFolders,photosPage} from "./photo-folders.mjs";
+import {facebookGroups,groupsPage} from "./facebook-groups.mjs";
 import {officeTeam,teamPage,webhook,morningTeam,answerForgotten} from "./office-team.mjs";
 import {connectPage} from "./meta-messages.mjs";
 const slugTowns=Object.fromEntries(Object.entries(townSlugs).map(([town,slug])=>[slug,town]));
@@ -380,6 +381,16 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
         if (task&&ctx?.waitUntil) ctx.waitUntil(task);
       }
       return result;
+    }
+    // Facebook groups by area. A person posts; the office keeps the list and the record.
+    if ((path==="/office/groups"||path==="/office/groups/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login");
+      return new Response(method==="HEAD"?null:groupsPage(),{headers:htmlHeaders});
+    }
+    if (path==="/api/office/groups"||path.startsWith("/api/office/groups/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      if (!env.DB) return new Response(JSON.stringify({error:"מסד הנתונים לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
+      return facebookGroups(request,env,path);
     }
     // The simple screen: four big buttons over the same data, installed as an icon on the phone.
     if (path===MANIFEST_PATH&&(method==="GET"||method==="HEAD")) return simpleManifest();
