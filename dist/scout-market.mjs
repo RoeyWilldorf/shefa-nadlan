@@ -17,6 +17,9 @@ const townKey = city => snapshotTowns[city] || Object.entries(snapshotTowns).fin
 
 export const propertyGroup = kind => /מגרש|קרקע|חניה|מחסן|עסק|משרד/.test(kind || "") ? "none" : /בית|קוטג|וילה|משפחתי|משק/.test(kind || "") ? "house" : "apartment";
 
+// Ground-floor, garden, roof and penthouse flats are priced differently from regular ones, and the
+// deal data does not tell them apart, so they get no automatic verdict.
+export const specialUnit = l => /גן|גג|פנטהאוז|פנטהאוס|דופלקס|קרקע/.test(l.kind || "") || (propertyGroup(l.kind) === "apartment" && l.floor === 0);
 const median = values => {
   const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
@@ -82,6 +85,7 @@ const day = iso => iso.split("-").reverse().join(".");
 export function marketCheck(l, {snap = null, gov = null, asOf = ""} = {}) {
   if (!l.price) return {tone: "unknown", label: "אין מחיר במודעה", basis: []};
   if (propertyGroup(l.kind) === "none") return {tone: "unknown", label: "אין השוואה לסוג נכס זה", basis: []};
+  if (specialUnit(l)) return {tone: "unknown", label: "⚪ דירת גן, קרקע או גג: צריך בדיקה נפרדת", basis: ["המחיר של דירות קרקע, גן, גג ופנטהאוז שונה מדירות רגילות, ונתוני העסקאות לא מפרידים ביניהן. כדאי להשוות רק לעסקאות של דירות מאותו סוג, באותו בניין או ברחוב."]};
   const basis = [];
   let ref = null, rough = false;
   if (snap?.count >= MIN_DEALS) {

@@ -56,3 +56,13 @@ test("office deals and the government median must agree, or there is no verdict"
   const clash = marketCheck(l, {snap, gov: govBasis(l, town(1500000), null), asOf});
   assert.equal(clash.tone, "unknown"); assert.match(clash.label, /לא מסכימים/);
 });
+
+test("garden, ground-floor, roof and penthouse flats get no automatic verdict", () => {
+  for (const extra of [{kind: "דירת גן"}, {kind: "גג/פנטהאוז"}, {kind: "דירה", floor: 0}]) {
+    const l = sale({price: 2040000, ...extra});
+    const m = marketCheck(l, {snap: snapshotBasis(l, snapshots, asOf), asOf});
+    assert.equal(m.tone, "unknown"); assert.match(m.label, /בדיקה נפרדת/);
+  }
+  const regular = sale({price: 2040000, floor: 3});
+  assert.equal(marketCheck(regular, {snap: snapshotBasis(regular, snapshots, asOf), asOf}).tone, "near");
+});
