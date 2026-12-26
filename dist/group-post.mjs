@@ -13,19 +13,20 @@ const inHood=(hoods,property)=>hoods.some(h=>same(property.neighborhood).include
 export const groupFits=(group,property)=>(!group.deal||group.deal===property.deal)&&(!group.towns.length||group.towns.some(t=>same(t)===same(property.town)))
   &&(!group.rules?.hoods||inHood(group.rules.hoods,property));
 
-// Best first: the property's own neighbourhood, then property groups before community boards, then local ones, then by activity.
+// Best first by reach, which is members and posts together. Then what makes readers likelier to be buyers counts:
+// a property group, a group of this town only, and most of all a group of this neighbourhood. Country-wide groups count less.
 export function groupsFor(groups,property) {
-  const score=g=>(g.rules?.hoods?4:0)+(g.rules?.general?0:2)+(g.towns.length&&g.towns.length<=3?1:0)-(g.rules&&g.rules.posts<100?2:0);
-  return groups.filter(g=>groupFits(g,property)).sort((a,b)=>score(b)-score(a)||(b.rules?.posts??0)-(a.rules?.posts??0)||a.name.localeCompare(b.name,"he"));
+  const score=g=>Math.sqrt((g.rules?.members??5000)*(g.rules?.posts??500))*(g.rules?.general?1:2)*(g.rules?.hoods?3:!g.towns.length?.3:g.towns.length<=3?1.5:1);
+  return groups.filter(g=>groupFits(g,property)).sort((a,b)=>score(b)-score(a)||a.name.localeCompare(b.name,"he"));
 }
 
 // Why the group's own rules do not allow a post right now, or "".
 const dayNames={Sun:"ראשון",Mon:"שני",Tue:"שלישי",Wed:"רביעי",Thu:"חמישי",Fri:"שישי",Sat:"שבת"};
 export function groupWait(group,posts,now=Date.now()) {
-  const {days,until=24,every}=group.rules??{};
+  const {days,from=0,until=24,every}=group.rules??{};
   if (days) {
     const parts=Object.fromEntries(new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Jerusalem",weekday:"short",hour:"2-digit",hourCycle:"h23"}).formatToParts(now).map(p=>[p.type,p.value]));
-    if (!days.includes(parts.weekday)||Number(parts.hour)>=until) return `אפשר לפרסם בה רק בימי ${days.map(d=>dayNames[d]).join(" ו")}${until<24?` עד ${until}:00`:""}.`;
+    if (!days.includes(parts.weekday)||Number(parts.hour)<from||Number(parts.hour)>=until) return `אפשר לפרסם בה רק בימי ${days.map(d=>dayNames[d]).join(" ו")}${from?` בין ${from}:00 ל-${until}:00`:until<24?` עד ${until}:00`:""}.`;
   }
   const last=every&&Math.max(0,...posts.filter(p=>p.group_id===group.id).map(p=>Date.parse(p.at)));
   if (last&&now-last<every*DAY) return `כבר פרסמתם בה ${every===1?"ביממה האחרונה":"השבוע"}. אפשר שוב ב-${new Intl.DateTimeFormat("he-IL",{timeZone:"Asia/Jerusalem",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"}).format(last+every*DAY)}.`;

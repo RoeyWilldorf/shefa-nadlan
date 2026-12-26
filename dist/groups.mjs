@@ -41,7 +41,7 @@ const stateOf=(g,p)=>groupState(data.posts,g.id,p.id,Date.now(),g.rules?.once);
 const mine=()=>data.suggested.filter(g=>g.joined);
 const toJoin=property=>groupsFor(data.suggested.filter(g=>!g.joined),property);
 const number=new Intl.NumberFormat("he-IL");
-const about=g=>g.rules?`<small>${g.rules.general?"קבוצה כללית":"קבוצת נדל״ן"} · ${number.format(g.rules.members)} חברים · ${number.format(g.rules.posts)} פוסטים בחודש</small>`:"";
+const about=g=>g.rules?`<small>${g.rules.general?"קבוצה כללית":"קבוצת נדל״ן"} · ${number.format(g.rules.members)} חברים · ${g.rules.posts>=10000?"מעל ":""}${number.format(g.rules.posts)} פוסטים בחודש</small>`:"";
 const rulesLine=g=>g.note?`<small>כללי הקבוצה: ${esc(g.note)}</small>`:"";
 const addMine=()=>`<div class="group-tip"><p><b>${count(mine().length,"קבוצה אחת שכבר בדקנו","קבוצות שכבר בדקנו")}</b> ואתם חברים בהן: הכללים, הפעילות והאזור של כל אחת. לחיצה אחת מוסיפה את כולן, ואפשר לשנות או להסיר אחר כך.</p><button type="button" class="button primary" data-act="add-mine">הוספת ${count(mine().length,"הקבוצה","הקבוצות")}</button></div>`;
 const property=()=>data.properties.find(p=>p.id===route());
@@ -183,11 +183,11 @@ function showGroups() {
 
 // ---------------- checked groups the office has not joined ----------------
 function showJoin() {
-  const groups=data.suggested.filter(g=>!g.joined), towns=[...new Set(groups.map(g=>g.towns[0]))];
+  const reach=g=>g.rules.members*g.rules.posts, groups=data.suggested.filter(g=>!g.joined).sort((a,b)=>reach(b)-reach(a));
   view.innerHTML=`<h1>קבוצות שכדאי להצטרף אליהן</h1>
-    ${groups.length?`<p>נבדקו ב-${day(data.checked)}: פעילות, מתאימות לנכסים באזור, ולא מצאנו בהן כלל שאוסר על מתווכים. נכנסים, לוחצים בפייסבוק ״הצטרפות״, ואחרי שמאשרים אתכם מסמנים כאן.</p>`:'<p class="scout-empty">אין כרגע קבוצות נוספות ברשימה.</p>'}
-    ${towns.map(t=>`<h2>${esc(t)}</h2><ul class="group-list">${groups.filter(g=>g.towns[0]===t).map(g=>`<li><div><strong>${esc(g.name)}</strong>${about(g)}${g.towns.length>1?`<small>${esc(g.towns.join(", "))}</small>`:""}${rulesLine(g)}</div>
-      <div class="group-ask"><a class="button primary" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">פתיחת הקבוצה</a><button type="button" class="button outline" data-act="joined" data-id="${esc(g.id)}">כבר הצטרפתי</button></div></li>`).join("")}</ul>`).join("")}`;
+    ${groups.length?`<p>הגדולות והפעילות ביותר למעלה. נבדקו ב-${day(data.checked)}: פעילות, מתאימות לנכסים באזור, ולא מצאנו בהן כלל שאוסר על מתווכים. נכנסים, לוחצים בפייסבוק ״הצטרפות״, ואחרי שמאשרים אתכם מסמנים כאן.</p>`:'<p class="scout-empty">אין כרגע קבוצות נוספות ברשימה.</p>'}
+    <ul class="group-list">${groups.map(g=>`<li><div><strong>${esc(g.name)}</strong>${about(g)}<small>מתאימה ל: ${esc(g.towns.slice(0,6).join(", ")||"כל האזורים")}${g.towns.length>6?" ועוד":""}</small>${rulesLine(g)}</div>
+      <div class="group-ask"><a class="button primary" href="${esc(g.url)}" target="_blank" rel="noopener noreferrer">פתיחת הקבוצה</a><button type="button" class="button outline" data-act="joined" data-id="${esc(g.id)}">כבר הצטרפתי</button></div></li>`).join("")}</ul>`;
 }
 
 view.addEventListener("click",async event=>{

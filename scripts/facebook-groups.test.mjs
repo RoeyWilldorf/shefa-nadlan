@@ -100,7 +100,7 @@ test("the checked groups are well formed",()=>{
   assert.equal(new Set(catalog.map(g=>g.url)).size,catalog.length);
   for (const g of catalog) {
     assert.equal(groupUrl(g.url),g.url);
-    assert.ok(g.towns.length&&g.name.length<=90&&g.note.length<=300&&["","sale","rent"].includes(g.deal)&&g.members>0&&g.posts>0,g.name);
+    assert.ok(g.name.length<=90&&g.note.length<=300&&["","sale","rent"].includes(g.deal)&&g.members>0&&g.posts>0,g.name);
   }
 });
 test("one press adds the checked groups the office is a member of, once, and the rest one by one",async()=>{
@@ -119,12 +119,12 @@ test("one press adds the checked groups the office is a member of, once, and the
   assert.deepEqual(data.groups.find(g=>g.url===more.url).rules.members,more.members);
 });
 const all=catalog.map(g=>({...g,rules:groupRules(g.url)}));
-test("suggestions follow the town, the neighbourhood and the deal, property groups first",()=>{
+test("suggestions follow the town, the neighbourhood and the deal, bigger and more active first",()=>{
   const ids=p=>groupsFor(all,p).map(g=>g.id), green="203976049943215";
   const gedera=groupsFor(all,{town:"גדרה",neighborhood:"גולדה",deal:"sale"});
-  assert.ok(gedera.every(g=>g.towns.includes("גדרה")));
-  assert.ok(!gedera[0].general&&gedera.at(-1).id==="shfelahomes"||gedera.at(-1).general);
-  assert.equal(ids({town:"יבנה",neighborhood:"שכונת נאות רבין",deal:"sale"})[0],green);
+  assert.ok(gedera.every(g=>!g.towns.length||g.towns.includes("גדרה")));
+  assert.ok(gedera[0].members>50000&&gedera.at(-1).id==="shfelahomes");
+  assert.ok(ids({town:"יבנה",neighborhood:"שכונת נאות רבין",deal:"sale"}).includes(green));
   assert.ok(!ids({town:"יבנה",neighborhood:"נאות אשכול",deal:"sale"}).includes(green));
   assert.ok(!ids({town:"יבנה",neighborhood:"",deal:"sale"}).includes("yavnegroup"));
   assert.ok(ids({town:"רחובות",deal:"rent"}).includes("467588006737420"));
@@ -139,6 +139,9 @@ test("a group's own rules decide when to post",()=>{
   assert.match(groupWait(market,[],now),/שני וחמישי עד 20:00/);
   assert.equal(groupWait(market,[],Date.parse("2026-12-28T17:59:00Z")),"");
   assert.ok(groupWait(market,[],Date.parse("2026-12-28T18:00:00Z")));
+  const sunday={id:"s",rules:{days:["Sun"],from:16,until:22}};
+  assert.match(groupWait(sunday,[],Date.parse("2026-12-27T13:00:00Z")),/ראשון בין 16:00 ל-22:00/);
+  assert.equal(groupWait(sunday,[],Date.parse("2026-12-27T14:30:00Z")),"");
   assert.equal(groupWait({id:"x",rules:null},ago(0),now),"");
   assert.equal(groupState(ago(30),"g","other",now,true).posted,true);
 });
