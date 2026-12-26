@@ -2,6 +2,8 @@
 import {ownerMessage,defaultTemplates,replyTemplates,FOLLOWUP_DAYS,listingLink,sourceName,scoutSources} from "./scout-message.mjs?v=2";
 import {preparePhoto} from "./photo-enhance.mjs?v=2";
 import {chosenFacts} from "./hood.mjs";
+import {showCopyOptions} from "./copy-options.mjs";
+import {withBrandContacts} from "./brand.mjs";
 import {sourceAsOf,snapshots} from "./market-data.mjs";
 import {marketCheck,snapshotBasis,govBasis,loadGov,govKey,toneRank} from "./scout-market.mjs";
 
@@ -377,8 +379,9 @@ function renderWriterOut() {
   const r=writer.result;
   out.innerHTML=(writer.features?`<label class="field wide"><span>מה ה-AI ראה בתמונות (אפשר לתקן)</span><textarea name="features" rows="8">${esc(writer.features)}</textarea></label>
     <div class="office-actions"><button class="button outline" type="button" data-write="again">כתיבה מחדש לפי הרשימה</button></div>`:"")+
-    (r?`<label class="field wide"><span>כותרת</span><input name="outTitle" value="${esc(r.title)}"></label><label class="field wide"><span>תיאור</span><textarea name="outBody" rows="12">${esc(r.body)}</textarea></label>
+    (r?`<div id="writer-options"></div><label class="field wide"><span>כותרת</span><input name="outTitle" value="${esc(r.title)}"></label><label class="field wide"><span>תיאור</span><textarea name="outBody" rows="12">${esc(r.body)}</textarea></label>
     <div class="office-actions"><button class="button primary" type="button" data-write="copy">העתקת כותרת + תיאור</button></div>`:"");
+  if (r) showCopyOptions(document.getElementById("writer-options"),r,view.querySelector("[name=outTitle]"));
 }
 async function write(fromPhotos) {
   const out=document.getElementById("writer-status");
@@ -392,7 +395,9 @@ async function write(fromPhotos) {
   out.textContent=fromPhotos?"ה-AI מסתכל על התמונות וכותב… (עד דקה)":"כותב מחדש…";
   try {
     const r=await api("/api/office/scout/describe",body);
-    writer.features=r.features; writer.result=r; out.textContent="מוכן ✓ עברו על הטקסט לפני פרסום.";
+    writer.features=r.features;
+    // Yad2 and the site show the phones themselves; a post or a message must carry them.
+    writer.result=["facebook","instagram","whatsapp"].includes(body.channel)?{...r,body:withBrandContacts(r.body)}:r; out.textContent="מוכן ✓ עברו על הטקסט לפני פרסום.";
   } catch(error) { if (error.data?.features) writer.features=error.data.features; out.textContent=error.message; }
   view.querySelectorAll("[data-write]").forEach(b=>b.disabled=false);
   renderWriterOut();

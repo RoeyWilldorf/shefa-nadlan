@@ -86,7 +86,7 @@ export async function facebookGroups(request,env,path) {
 export function groupsPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>קבוצות פייסבוק | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=16"><link rel="stylesheet" href="/scout.css?v=2"><link rel="stylesheet" href="/groups.css?v=1"><script type="module" src="/groups.mjs?v=1"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=17"><link rel="stylesheet" href="/scout.css?v=2"><link rel="stylesheet" href="/groups.css?v=1"><script type="module" src="/groups.mjs?v=1"></script></head>
 <body class="office-app scout-app"><a class="skip" href="#groups-main">דילוג לתוכן הראשי</a>
 <header class="scout-top"><a class="office-brand" href="/office"><img src="/media/shefa-round.webp" width="40" height="40" alt=""><span><strong>שפע נדל״ן</strong><small>חזרה לניהול המשרד</small></span></a>
 <nav class="scout-tabs" aria-label="קבוצות פייסבוק"><a href="#" data-tab="post">📣 פרסום נכס</a><a href="#groups" data-tab="groups">👥 הקבוצות שלי</a></nav></header>

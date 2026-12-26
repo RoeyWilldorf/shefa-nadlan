@@ -2,6 +2,8 @@
 // a branded 404 page, optional Google verification + Cloudflare Web Analytics, and AI-written
 // marketing copy (Cloudflare Workers AI) for the office marketing studio.
 
+import {writeChecked,missingDetails,sellingRules,copyFormat} from "./copy-writer.mjs";
+
 const ID="[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}";
 const listingPath=new RegExp(`^/listing/${ID}$`,"i");
 export const aiCopyPath=new RegExp(`^/api/office/properties/(${ID})/ai-copy$`,"i");
@@ -94,7 +96,6 @@ export function publicHeaders(response,path,env) {
 }
 
 // ---------- AI marketing copy ----------
-export const MODELS=["@cf/google/gemma-4-26b-a4b-it","@cf/google/gemma-3-12b-it","@cf/meta/llama-3.3-70b-instruct-fp8-fast"];
 export const channelGuide={
   site:"תיאור לדף הנכס באתר, מותאם לגוגל (SEO): 120-170 מילים, משפט פתיחה עם סוג הנכס והיישוב, פסקאות קצרות, בלי אימוג׳ים.",
   facebook:"פוסט לפייסבוק: 70-120 מילים, פתיח שתופס את העין, 2-4 אימוג׳ים במידה, רשימת יתרונות קצרה, קריאה לפעולה, ו-3 עד 5 האשטאגים בעברית בסוף.",
@@ -128,14 +129,7 @@ function facts(p) {
     hoodLines(p.hoodFacts),
   ].filter(Boolean).join("\n");
 }
-export function parseCopy(text) {
-  let clean=String(text||"").replace(/^```[a-z]*\s*|```\s*$/gim,"").trim();
-  const lines=clean.split("\n");
-  let title=lines.shift()?.replace(/^(כותרת|title)\s*[:：]\s*/i,"").replace(/^[#*\s]+|[*\s]+$/g,"").trim()||"";
-  const body=lines.join("\n").replace(/^(תוכן|גוף|body)\s*[:：]\s*/im,"").replace(/\*\*(.+?)\*\*/g,"$1").trim();
-  return {title:title.slice(0,220),body:body.slice(0,9000)};
-}
-// Writes marketing copy for one property with Workers AI. Returns {title,body,model} or null.
+// Writes marketing copy for one property. Returns {title,titles,body,warnings,missing,model} or null.
 export async function writeCopy(env,p,channel="site",tone="warm",origin="") {
   if (!env.AI) return null;
   channel=Object.hasOwn(channelGuide,channel)?channel:"site";
@@ -146,28 +140,16 @@ export async function writeCopy(env,p,channel="site",tone="warm",origin="") {
 ${hoodRule}
 - אל תציין כתובת מדויקת, שם בעלים או מספרי טלפון - פרטי הקשר יתווספו אוטומטית.
 - בלי הבטחות, בלי הגזמות לא אמינות, ובלי ניסוח מפלה כלפי קבוצה כלשהי.
-- פורמט התשובה: בשורה הראשונה כותרת קצרה (עד 12 מילים), שורה ריקה, ואחריה גוף הטקסט בלבד. בלי הסברים, בלי markdown.`;
-  const user=`ערוץ: ${channelGuide[channel]}
-טון: ${toneGuide[tone]}
-
-פרטי הנכס:
-${facts(p)}`;
-  let lastError;
-  for (const model of MODELS) {
-    try {
-      const result=await env.AI.run(model,{messages:[{role:"system",content:system},{role:"user",content:user}],max_tokens:1800,temperature:0.7});
-      const copy=parseCopy(result?.choices?.[0]?.message?.content??result?.response??result?.result?.response);
-      if (copy.title&&copy.body.length>15) {
-        const live=["active","negotiation"].includes(p.status);
-        const link=live&&origin?`${origin}/listing/${p.id}?utm_source=${channel}&utm_medium=organic&utm_campaign=ai`:"";
-        if (link&&channel!=="story") copy.body+=`\n\n${link}`;
-        return {...copy,model};
-      }
-      lastError=new Error("empty");
-    } catch(error) { lastError=error; }
-  }
-  console.error("ai_copy_failed",lastError?.message);
-  return null;
+${sellingRules}
+${copyFormat}`;
+  const source=facts(p);
+  const copy=await writeChecked(env,{system,user:`ערוץ: ${channelGuide[channel]}\nטון: ${toneGuide[tone]}\n\nפרטי הנכס:\n${source}`,source});
+  if (!copy) return null;
+  const live=["active","negotiation"].includes(p.status);
+  const link=live&&origin?`${origin}/listing/${p.id}?utm_source=${channel}&utm_medium=organic&utm_campaign=ai`:"";
+  if (link&&channel!=="story") copy.body+=`\n\n${link}`;
+  const specs=p.specs||{};
+  return {...copy,missing:missingDetails({type:p.property_type||p.type,area:p.area,floor:specs.floor,neighborhood:p.neighborhood},source,Object.keys(featureWords).filter(k=>specs[k]!=null))};
 }
 
 export async function aiCopy(env,data,loadProperty,origin) {

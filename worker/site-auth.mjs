@@ -120,7 +120,7 @@ const escapeHtml=text=>String(text).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt
 function scoutPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>נכסים ללא תיווך וסטודיו | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=16"><link rel="stylesheet" href="/scout.css?v=2"><script type="module" src="/scout.mjs?v=4"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=17"><link rel="stylesheet" href="/scout.css?v=2"><script type="module" src="/scout.mjs?v=5"></script></head>
 <body class="office-app scout-app"><a class="skip" href="#scout-main">דילוג לתוכן הראשי</a>
 <header class="scout-top"><a class="office-brand" href="/office"><img src="/media/shefa-round.webp" width="40" height="40" alt=""><span><strong>שפע נדל״ן</strong><small>חזרה לניהול המשרד</small></span></a>
 <nav class="scout-tabs" aria-label="כלים"><a href="#listings" data-tab="listings">🔎 נכסים ללא תיווך</a><a href="#studio" data-tab="studio">🖼️ תמונות עם לוגו</a><a href="/office/photos">📁 תיקיות נכסים</a><a href="#writer" data-tab="writer">✍️ תיאור מהתמונות</a><a href="#messages" data-tab="messages">💬 נוסחי הודעות</a></nav></header>
@@ -443,7 +443,7 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       const text=(value,max)=>typeof value==="string"?value.trim().slice(0,max):"";
       const number=value=>Number.isFinite(Number(value))&&value!==""?Number(value):null;
       const specs={additionalArea:number(d.additionalArea),lotArea:number(d.lotArea),floor:number(d.floor),floorCount:number(d.floorCount),condition:text(d.condition,90),availableOn:text(d.availableOn,20)};
-      for (const key of ["lift","parking","shelter","balcony","storage","yard"]) specs[key]=d[key]==="yes";
+      for (const key of ["lift","parking","shelter","balcony","storage","yard"]) specs[key]=d[key]==="yes"?true:d[key]==="no"?false:null;
       const property={deal:d.deal==="rent"?"rent":"sale",property_type:text(d.type,40),town:text(d.town,70),neighborhood:text(d.neighborhood,95),
         rooms:number(d.rooms),area:number(d.area),price:number(d.price)||0,description:text(d.description,3000),hoodFacts:hoodFacts(d.hoodFacts),specs,status:"draft"};
       if (!property.town) return new Response(JSON.stringify({error:"יש למלא לפחות יישוב לפני שיפור התיאור."}),{status:400,headers:{"Content-Type":"application/json; charset=utf-8"}});

@@ -95,7 +95,8 @@ export async function publishProperty(env,propertyId,loadProperty,origin,{force=
   const imageUrl=photo?`${origin}/listing-media/${photo.id}`:"";
   const link=network=>`${origin}/listing/${propertyId}?utm_source=${network}&utm_medium=social&utm_campaign=auto`;
   const caption=async network=>{
-    const ai=approved?null:await writeCopy(env,property,network,"warm","");
+    const written=approved?null:await writeCopy(env,property,network,"warm","");
+    const ai=written?.warnings.length?null:written; // nobody reads this text first, so an unproven claim falls back to the plain one
     const text=approved||(ai?`${ai.title}\n\n${ai.body}`:fallbackCopy(property,network,""));
     return withBrandContacts(`${text}\n\n${network==="instagram"?"לפרטים - קישור בביו או בהודעה פרטית 📩\n":""}${link(network)}`).slice(0,2100);
   };
