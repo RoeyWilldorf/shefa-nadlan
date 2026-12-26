@@ -14,7 +14,7 @@
 import {injectListings,injectSold} from "./site-pages.mjs";
 import {remindLeads,weeklyReport,isWeekly} from "./site-cron.mjs";
 import {robotsTxt,sitemapXml,aiCopy,aiCopyPath,notFoundPage,publicHtml,publicHeaders,writeCopy,hoodFacts} from "./site-growth.mjs";
-import {notifyReady,sendEmail,leadEmail,notifyMatches} from "./site-notify.mjs";
+import {notifyReady,sendEmail,leadEmail,notifyMatches,signedNotice} from "./site-notify.mjs";
 import {whatsappReady,leadWhatsApp,sendWhatsApp} from "./site-whatsapp.mjs";
 import {placeLookup} from "./site-places.mjs";
 import {countView,statsReport} from "./site-stats.mjs";
@@ -263,7 +263,7 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
       if (method!=="POST"||!sameOrigin(request)) return new Response("Method not allowed",{status:405});
       return redirect("/",{"Set-Cookie":cookie(SESSION_COOKIE,"",0)});
     }
-    if (!owner&&(path==="/office"||path==="/office/"||path==="/office.html")&&(method==="GET"||method==="HEAD")) {
+    if (!owner&&(path==="/office"||path==="/office/"||path==="/office.html"||path==="/office/sign")&&(method==="GET"||method==="HEAD")) {
       return redirect("/login");
     }
     if (path==="/api/inquiries"&&method==="POST"&&!owner) {
@@ -470,6 +470,13 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
         if (notifyReady(env)) { const {subject,html}=leadEmail(lead,url.origin); later(sendEmail(env,subject,html)); }
         if (whatsappReady(env)) later(sendWhatsApp(env,leadWhatsApp(lead,url.origin)));
       } catch {}
+    }
+    // Someone signed a document from a link: tell the office.
+    if (path.startsWith("/api/sign/")&&method==="POST"&&response.status===201) {
+      const {notice}=await response.clone().json();
+      const {subject,text,html}=signedNotice(notice,url.origin);
+      if (notifyReady(env)) later(sendEmail(env,subject,html));
+      if (whatsappReady(env)) later(sendWhatsApp(env,text));
     }
     const savedProperty=owner&&response.ok&&path.match(/^\/api\/office\/properties(?:\/([0-9a-f-]{36}))?$/i);
     if (savedProperty&&(method==="POST"||method==="PUT")) {

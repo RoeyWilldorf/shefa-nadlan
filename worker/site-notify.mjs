@@ -58,6 +58,14 @@ export function matchesEmail(property,matches,origin) {
   return {subject,html:frame("🏠 התאמה לנכס חדש",body,origin)};
 }
 
+export function signedNotice({name,title,reference,test},origin) {
+  const subject=`${test?"ניסיון · ":""}נחתם מסמך: ${title} · ${name}`;
+  const text=`✍️ ${subject}\nאסמכתה ${reference}\n${origin}/office/sign`;
+  const html=frame("✍️ מסמך נחתם",`<table style="border-collapse:collapse">${row("מסמך",title)}${row("שם",name)}${row("אסמכתה",reference)}</table>
+    ${test?"<p>זה מסמך ניסיון, והוא אינו מחייב.</p>":""}<p><a href="${origin}/office/sign">לפתיחת העותק במסך ההחתמות</a></p>`,origin);
+  return {subject,text,html};
+}
+
 // Called after the office saved a property. Emails the matching open leads once per property.
 export async function notifyMatches(env,propertyId,loadState,origin) {
   if (!notifyReady(env)||!env.DB) return;

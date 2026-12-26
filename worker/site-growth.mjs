@@ -11,7 +11,7 @@ export const aiCopyPath=new RegExp(`^/api/office/properties/(${ID})/ai-copy$`,"i
 export function isIndexable(path) {
   return path==="/"||path==="/index.html"||path==="/accessibility.html"||path==="/valuation.html"||path==="/about.html"||path==="/mortgage.html"||path==="/privacy.html"||/^\/(guides|areas|calculators)\/[\w-]+\.html$/.test(path)||listingPath.test(path);
 }
-const isPrivate=path=>/^\/(office|login|logout|visit|api)(\/|$|\.)/.test(path)||path.startsWith("/office.");
+const isPrivate=path=>/^\/(office|login|logout|visit|sign|api)(\/|$|\.)/.test(path)||path.startsWith("/office.");
 
 export function robotsTxt(url) {
   return new Response(`User-agent: *
@@ -20,6 +20,7 @@ Disallow: /office
 Disallow: /office.html
 Disallow: /login
 Disallow: /visit
+Disallow: /sign/
 Disallow: /api/
 Disallow: /properties/
 

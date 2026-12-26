@@ -2,7 +2,7 @@ import {PDFDocument,PDFHexString,PDFName,PDFOperator,rgb} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import bidiFactory from "bidi-js";
 
-const fontAdapter={create(data){
+export const fontAdapter={create(data){
   const font=fontkit.create(data);
   const layout=font.layout.bind(font);
   font.layout=(value,features)=>layout(value,features,undefined,undefined,"ltr");
@@ -15,8 +15,8 @@ const gray=rgb(.16,.2,.26);
 const priceFormat=new Intl.NumberFormat("he-IL",{maximumFractionDigits:2});
 const signedDate=new Intl.DateTimeFormat("he-IL",{dateStyle:"long",timeStyle:"short",timeZone:"Asia/Jerusalem"});
 const width=595.28,height=841.89,margin=44;
-const decode=asset=>Uint8Array.from(atob(asset.base64),c=>c.charCodeAt(0));
-function visual(value) {
+export const decode=asset=>Uint8Array.from(atob(asset.base64),c=>c.charCodeAt(0));
+export function visual(value) {
   const levels=bidi.getEmbeddingLevels(value,"rtl");
   const mirrored=bidi.getMirroredCharactersMap(value,levels);
   return bidi.getReorderedString(value.split("").map((c,i)=>mirrored.get(i)??c).join(""),levels);
