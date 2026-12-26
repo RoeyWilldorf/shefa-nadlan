@@ -2,10 +2,10 @@
 // separate exclusivity agreement. The office prepares a document, sends the client a private link, and
 // the client reads and signs it on the phone. Bodies are encrypted; the text is frozen at creation.
 // Until BROKERAGE_SIGNING_APPROVED=1 (lawyer approval) every document is a marked, non-binding trial.
-import {contactLines,feeLine,priceLine,renderBrokeragePdf,strokePath} from "./print-documents.mjs";
+import {directions,feeText,formHtml,formPdf,officeForm,propertyFields,strokePath} from "./office-form.mjs";
 import {featureNames} from "./model.mjs";
 import {visitValidId} from "./visits.mjs";
-import {signKinds,signBooks,defaultTexts,consentText,coSignText,marketingActions} from "./sign-texts.mjs";
+import {annexTitle,feeMarks,signKinds,signBooks,defaultTexts,consentText,coSignText,marketingActions,printedActions} from "./sign-texts.mjs";
 
 const LINK_DAYS=14, COPY_DAYS=30, DAY=86400000;
 const NON_DWELLING=["מגרש","משרד","מסחרי","אחר"];
@@ -32,40 +32,23 @@ export function addMonths(day,months) {
 const referenceOf=row=>`HT-${israelDay(new Date(row.created_at)).slice(0,4)}-${String(row.serial).padStart(6,"0")}`;
 const newToken=()=>btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replaceAll("+","-").replaceAll("/","_").replace(/=+$/,"");
 
-// Property facts from the office card, as on the printed owner form.
-function factsOf(p) {
-  const s=JSON.parse(p.specs_json), yes=Object.entries(featureNames).filter(([key])=>s[key]===true).map(([,label])=>label);
-  return [p.rooms&&`${p.rooms} חדרים`,p.area&&`שטח בנוי ${p.area} מ״ר`,s.lotArea&&`שטח מגרש ${s.lotArea} מ״ר`,
-    s.floor!=null&&`קומה ${s.floor===0?"קרקע":s.floor}${s.floorCount?` מתוך ${s.floorCount}`:""}`,...yes,s.condition&&`מצב ${s.condition}`,
-    s.availableOn&&`פינוי ${showDay(s.availableOn)}`].filter(Boolean).join(" · ");
+// The property lines of the printed owner form, filled from the office card. The office can change
+// and complete them before sending.
+function formOf(p) {
+  const s=JSON.parse(p.specs_json), has=key=>s[key]===true?"יש":"";
+  return {type:p.property_type,rooms:p.rooms||"",area:p.area?`${p.area} מ״ר`:"",lot:s.lotArea?`${s.lotArea} מ״ר`:"",
+    floor:s.floor==null?"":s.floor===0?"קרקע":s.floor,floors:s.floorCount??"",lift:has("lift"),balcony:has("balcony"),parking:has("parking"),garden:s.yard===true?"חצר":"",
+    storage:has("storage"),vacate:s.availableOn?showDay(s.availableOn):"",notes:[s.shelter===true&&"ממ״ד",s.condition].filter(Boolean).join(", ")};
 }
-// Everything the client reads before signing. The page, the copy and the PDF all use these sections.
-export function termSections(terms) {
-  const {broker,properties,exclusive}=terms;
-  return [
-    {title:"פרטי המתווך",lines:[...contactLines(broker),"רישיון תיווך "+broker.license]},
-    {title:properties.length>1?"הנכסים ודמי התיווך":exclusive?"פרטי הנכס":"הנכס ודמי התיווך",lines:properties.flatMap((p,i)=>[
-      (properties.length>1?`${i+1}. `:"")+[p.title,p.address,p.town].filter(Boolean).join(" · "),
-      `סוג הנכס ${p.type} · סוג העסקה ${p.deal==="rent"?"השכרה":"מכירה"} · ${priceLine(p).replace("מחיר מבוקש","מחיר מבוקש בקירוב")}`,
-      p.facts||"",p.notes?`הערות: ${p.notes}`:"",p.fee?feeLine(p):""])},
-    ...(exclusive?[{title:"תקופת הבלעדיות",lines:["ממועד החתימה ועד "+showDay(exclusive.end)+" (כולל)"]},
-      {title:"פעולות השיווק שהמתווך יבצע",lines:exclusive.actions.map((a,i)=>`${i+1}. ${a}`)}]:[]),
-    {title:"תנאי ההזמנה",lines:[...terms.paragraphs,terms.coSigned?coSignText:""]},
-    {title:"שימוש בפרטים",lines:[terms.consentText]},
-  ].map(section=>({...section,lines:section.lines.filter(Boolean)}));
-}
-function signedSections(doc) {
-  const sections=termSections(doc.terms), e=doc.evidence;
-  sections.splice(1,0,{title:"פרטי הלקוח",lines:contactLines(doc.customer)});
-  sections.push({title:"תיעוד החתימה",lines:[
-    `נחתם על ידי ${doc.customer.name} ב${stamp.format(new Date(doc.signedAt))}`,
+function evidenceOf(doc) {
+  const e=doc.evidence;
+  return [`נחתם על ידי ${doc.customer.name} ב${stamp.format(new Date(doc.signedAt))}`,
     doc.method==="drawn"?"חתימה בכתב יד על מסך המכשיר":`חתימה בהקלדת השם המלא: ${doc.typed}`,
     "החותם אישר שהמסמך הוסבר לו בשפה המובנת לו, שקרא אותו ושהוא מסכים לתנאיו ולשימוש בפרטים.",
     `המסמך הוכן ב${stamp.format(new Date(e.createdAt))} ונפתח לראשונה ב${stamp.format(new Date(e.openedAt))}`,
     `הקישור הוכן עבור טלפון ${e.sentTo}, והחותם הזין את אותו מספר`,
     e.ip?`כתובת רשת ${e.ip}`:"",e.agent?`מכשיר ${e.agent}`:"",
-    `טביעת המסמך (SHA-256) ${doc.digest}`]});
-  return sections;
+    `טביעת המסמך (SHA-256) ${doc.digest}`].filter(Boolean);
 }
 
 export function makeSigning({assets,visits,first,rows,statements,fail,json,clean,now,uid,idPattern,phoneNumber,dateOrNull,leadInsert,audit,privateHeaders,escaped}) {
@@ -84,7 +67,20 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
     const row=await first(env.DB,"SELECT body FROM office_sign_settings WHERE id=1");
     return row?visits.unseal(env,"sign:settings",row.body):null;
   }
-  const paragraphs=(config,kind)=>(config?.texts?.[kind]||defaultTexts[kind]).split("\n").map(line=>line.trim()).filter(Boolean);
+  // The office wording with the fee of this document in it. The printed forms state both the sale and
+  // the rent fee; the one that is not this document's deal shows the office's usual fee.
+  function paragraphs(config,kind,{deal,fee},coSigned) {
+    let text=config?.texts?.[kind]||defaultTexts[kind];
+    if (signKinds[kind].owner) {
+      const usual=config?.fees??defaultFees;
+      const value=side=>feeText(side===deal?fee:usual[side==="sale"?"seller":"landlord"],side,kind);
+      if (!text.includes(feeMarks[deal])) text=`דמי התיווך: ${value(deal)}\n${text}`;
+      for (const side of ["sale","rent"]) text=text.replaceAll(feeMarks[side],value(side));
+    }
+    const lines=text.split("\n").map(line=>line.trim()).filter(Boolean);
+    if (coSigned) lines.push(...(lines.some(line=>line.replace(/:$/,"")===annexTitle)?[]:[annexTitle]),coSignText);
+    return lines;
+  }
 
   async function saveSettings(env,actor,data) {
     if (!visits.keyValid(env)) fail(409,"יש להגדיר קודם את מפתח ההצפנה.");
@@ -122,7 +118,7 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
     if (end>addMonths(today,months)) fail(400,months===6?"בלעדיות למכירת דירה מוגבלת בחוק לשישה חודשים.":"אפשר לקבוע בלעדיות לשנה לכל היותר.");
     const chosen=Array.isArray(data.actions)?[...new Set(data.actions)].filter(key=>Object.hasOwn(marketingActions,key)):[];
     if (chosen.length<2) fail(400,"יש לבחור לפחות שתי פעולות שיווק לבלעדיות.");
-    return {end,actions:chosen.map(key=>marketingActions[key])};
+    return {end,actions:Object.keys(marketingActions).filter(key=>printedActions.includes(key)||chosen.includes(key)).map(key=>[marketingActions[key],chosen.includes(key)])};
   }
 
   async function create(env,actor,data) {
@@ -144,8 +140,12 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
       if (!p) fail(404,"אחד הנכסים לא נמצא.");
       if (spec.deal&&p.deal!==spec.deal) fail(400,`הנכס ״${p.title}״ אינו מתאים לסוג המסמך.`);
       const base={id:p.id,title:p.title,town:p.town,type:p.property_type,deal:p.deal,price:p.price,address:clean(item.address,200,true),
-        ...(spec.owner?{facts:factsOf(p),notes:clean(item.notes,600).replace(/\s+/g," ")}:{})};
-      return kind==="exclusive"?base:{...base,fee:visits.feeInput(item.fee)};
+        fee:visits.feeInput(item.fee)};
+      if (!spec.owner) return base;
+      const form=formOf(p), given=item.form&&typeof item.form==="object"?item.form:{};
+      for (const [key] of propertyFields) if (given[key]!==undefined) form[key]=clean(String(given[key]??""),key==="notes"?600:60).replace(/\s+/g," ");
+      form.directions=Array.isArray(given.directions)?directions.filter(name=>given.directions.includes(name)):[];
+      return {...base,form,ownerName:clean(item.ownerName,120).replace(/\s+/g," ")};
     });
 
     if (!Array.isArray(data.signers)||!data.signers.length||data.signers.length>4) fail(400,"יש למלא פרטים של חותם אחד עד ארבעה חותמים.");
@@ -156,13 +156,16 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
 
     const wantsExclusive=kind==="exclusive"||(spec.owner&&data.exclusive);
     const exclusive=wantsExclusive?exclusivity(data.exclusive,properties[0]):null;
+    // The exclusivity form refers to the number of the order it goes with, digital or from a printed pad.
+    const orderNumber=kind==="exclusive"?clean(data.orderNumber,20):"";
     const at=now(), expires=new Date(Date.parse(at)+LINK_DAYS*DAY).toISOString();
     const batch=[], links=[];
-    async function add(docKind,signer,token,next) {
+    async function add(docKind,signer,token,next,orderId) {
       const row={id:uid(),test:test?1:0};
       const isExclusive=docKind==="exclusive";
-      const terms={kind:docKind,title:signKinds[docKind].title,test,broker,properties:isExclusive?properties.map(({fee,...p})=>p):properties,
-        exclusive:isExclusive?exclusive:null,paragraphs:paragraphs(config,docKind),coSigned:signers.length>1&&!isExclusive,consentText};
+      const terms={kind:docKind,title:signKinds[docKind].title,test,broker,properties,exclusive:isExclusive?exclusive:null,
+        others:signers.filter(other=>other!==signer).map(other=>other.name),...(isExclusive?{orderId,orderNumber}:{}),
+        paragraphs:paragraphs(config,docKind,properties[0],signers.length>1),consentText};
       const label={name:signer.name,phone:signer.phone,agent:broker.name,title:terms.title,properties:properties.map(p=>p.title),token,next};
       batch.push(statements(env.DB,"INSERT INTO office_sign_requests (id,kind,test,status,token_hash,label,body,lead_id,created_at,expires_at,ends_on,book) VALUES (?,?,?,'sent',?,?,?,?,?,?,?,?)",
         row.id,docKind,row.test,await sha(token),await seal(env,row,"label",label),await seal(env,row,"body",{terms,signer}),lead,at,expires,isExclusive?exclusive.end:null,signKinds[docKind].book),
@@ -173,8 +176,9 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
     for (const signer of signers) {
       // An owner who also grants exclusivity gets one link; the separate agreement opens right after the order.
       const extra=wantsExclusive&&kind!=="exclusive"?newToken():undefined;
-      links.push(await add(kind,signer,newToken(),extra));
-      if (extra) await add("exclusive",signer,extra);
+      const order=await add(kind,signer,newToken(),extra);
+      links.push(order);
+      if (extra) await add("exclusive",signer,extra,undefined,order.id);
     }
     await env.DB.batch(batch);
     return json({links,test},201);
@@ -210,16 +214,16 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
   async function overview(env) {
     const [config,list,properties,leads,tours]=await Promise.all([settings(env),
       rows(env.DB,`SELECT ${listColumns} FROM office_sign_requests ORDER BY serial DESC LIMIT 100`),
-      rows(env.DB,"SELECT id,title,town,deal,property_type,price,status,internal_json FROM office_properties WHERE status NOT IN ('sold','rented','archived') ORDER BY updated_at DESC LIMIT 300"),
+      rows(env.DB,"SELECT id,title,town,deal,property_type,price,rooms,area,specs_json,status,internal_json FROM office_properties WHERE status NOT IN ('sold','rented','archived') ORDER BY updated_at DESC LIMIT 300"),
       rows(env.DB,"SELECT l.id,l.intent,l.property_id,c.name,c.phone FROM office_leads l JOIN office_contacts c ON c.id=l.contact_id WHERE l.stage NOT IN ('closed','lost') ORDER BY l.updated_at DESC LIMIT 300"),
       unsignedTours(env)]);
     const requests=await Promise.all(list.map(row=>listItem(env,row)));
     return json({live:live(env),keyReady:visits.keyValid(env),settings:config,
       suggestedBroker:config||!visits.keyValid(env)?null:(await visits.settings(env))?.broker??null,
-      books:signBooks,defaults:{firstNumber:FIRST_NUMBER,fees:defaultFees,texts:defaultTexts},actions:marketingActions,
+      books:signBooks,defaults:{firstNumber:FIRST_NUMBER,fees:defaultFees,texts:defaultTexts},actions:marketingActions,printedActions,propertyFields,directions,
       kinds:Object.fromEntries(Object.entries(signKinds).map(([key,{label,title,deal,owner}])=>[key,{label,title,deal,owner}])),
       nonDwelling:NON_DWELLING,requests,tours,leads,
-      properties:properties.map(({internal_json,...p})=>{const i=JSON.parse(internal_json);return {...p,address:i.agreementAddress||i.address||"",owner:i.owner||"",ownerPhone:i.ownerPhone||""};})});
+      properties:properties.map(({internal_json,specs_json,...p})=>{const i=JSON.parse(internal_json);return {...p,address:i.agreementAddress||i.address||"",owner:i.owner||"",ownerPhone:i.ownerPhone||"",form:formOf({...p,specs_json})};})});
   }
 
   async function office(env,actor,path,method,data,format) {
@@ -246,6 +250,12 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
     fail(404,"הפעולה לא נמצאה.");
   }
 
+  // Number of the order an exclusivity agreement refers to; empty until that order is signed.
+  async function orderOf(env,terms) {
+    if (!terms.orderId) return terms.orderNumber||"";
+    const order=await first(env.DB,"SELECT number FROM office_sign_requests WHERE id=? AND number IS NOT NULL",terms.orderId);
+    return order?String(order.number).padStart(5,"0"):"";
+  }
   function signature(data,name) {
     if (data.strokes===undefined||Array.isArray(data.strokes)&&!data.strokes.length) {
       const typed=clean(data.typed,130).replace(/\s+/g," ");
@@ -284,7 +294,7 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
     const mark=signature(data,customer.name);
     if (data.explained!==true||data.accepted!==true||data.privacy!==true) fail(400,"יש לסמן את כל האישורים לפני החתימה.");
     const at=now(), reference=referenceOf(row);
-    const doc={terms,customer,...mark,signedAt:at,reference,evidence:{createdAt:row.created_at,openedAt:row.opened_at||at,sentTo:signer.phone,
+    const doc={terms,customer,orderNumber:terms.exclusive?await orderOf(env,terms):"",...mark,signedAt:at,reference,evidence:{createdAt:row.created_at,openedAt:row.opened_at||at,sentTo:signer.phone,
       ip:(request.headers.get("cf-connecting-ip")||"").slice(0,64),agent:(request.headers.get("user-agent")||"").slice(0,220)}};
     doc.digest=await sha(JSON.stringify(doc));
     const body=await seal(env,row,"body",{...doc,signer});
@@ -331,30 +341,27 @@ export function makeSigning({assets,visits,first,rows,statements,fail,json,clean
     if (method==="POST") return sign(request,env,row,data);
     if (!row.opened_at) await env.DB.batch([statements(env.DB,"UPDATE office_sign_requests SET opened_at=? WHERE id=? AND opened_at IS NULL",now(),row.id)]);
     const {terms,signer}=await unseal(env,row,"body");
-    return json({status:"sent",title:terms.title,test:Boolean(row.test),reference:referenceOf(row),sections:termSections(terms),exclusive:Boolean(terms.exclusive),
+    return json({status:"sent",title:terms.title,test:Boolean(row.test),reference:referenceOf(row),html:formHtml(officeForm(terms,{customer:row.test?{}:{name:signer.name},orderNumber:terms.exclusive?await orderOf(env,terms):""}),{escaped}),exclusive:Boolean(terms.exclusive),
       customer:row.test?{...trialCustomer,phone:signer.phone}:{name:signer.name},phoneHint:signer.phone.slice(-3)});
   }
 
   async function document(env,row,format,self) {
     if (row.status!=="signed") fail(404,"המסמך עדיין לא נחתם.");
     const doc=await unseal(env,row,"body");
-    const sections=signedSections(doc), title=doc.terms.title, number=numberText(row), pageLabel=number||"ניסיון · ללא מספר סידורי";
+    const number=row.number?`מס׳ ${String(row.number).padStart(5,"0")}`:"", title=doc.terms.title;
+    const form=officeForm(doc.terms,{customer:doc.customer,signedAt:doc.signedAt,orderNumber:doc.orderNumber,typed:doc.typed,evidence:evidenceOf(doc)});
     if (format==="pdf") {
-      const file=await renderBrokeragePdf({title,reference:doc.reference,createdAt:doc.signedAt,draft:doc.terms.test,draftNote:TRIAL_NOTE,sections,pageLabel,
-        signature:{strokes:doc.strokes,name:doc.customer.name}},assets);
+      const file=await formPdf(form,{number,reference:doc.reference,createdAt:doc.signedAt,note:doc.terms.test?TRIAL_NOTE:"",strokes:doc.strokes},assets);
       return new Response(file,{headers:{...privateHeaders,"Content-Type":"application/pdf","Content-Disposition":`attachment; filename="${number?`${row.book}-${String(row.number).padStart(5,"0")}`:doc.reference}.pdf"`,"Referrer-Policy":"no-referrer"}});
     }
-    const e=escaped;
+    const e=escaped, drawn=doc.strokes.length?`<svg viewBox="0 0 600 200" role="img" aria-label="חתימת ${e(doc.customer.name)}"><path d="${strokePath(doc.strokes)}" fill="none" stroke="#123" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>`:"";
     const html=`<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-      <meta name="robots" content="noindex,nofollow"><title>${e(title)} | שפע נדל״ן</title>
-      <style>body{font:16px/1.55 system-ui,sans-serif;color:#172720;background:#fff;margin:1rem}main{max-width:44rem;margin:auto}h1{font-size:1.5rem}h2{font-size:1.1rem;margin:1.2rem 0 .3rem}p{margin:.35rem 0;overflow-wrap:anywhere}.test{background:#fff3d6;padding:.6rem .8rem;border-radius:.5rem;font-weight:700}svg{display:block;width:min(300px,100%);border-bottom:1px solid #999}button,.print a{font:inherit}@media print{.print{display:none}body{margin:0}}</style>
-      <script type="module" src="/visit-print.mjs"></script></head><body><main>
-      <p>שפע נדל״ן · <strong>${e(pageLabel)}</strong></p><p>אסמכתה <bdi>${e(doc.reference)}</bdi></p>${doc.terms.test?`<p class="test">${TRIAL_NOTE}</p>`:""}<h1>${e(title)}</h1>
-      ${sections.map(s=>`<section><h2>${e(s.title)}</h2>${s.lines.map(line=>`<p>${e(line)}</p>`).join("")}</section>`).join("")}
-      ${doc.strokes.length?`<svg viewBox="0 0 600 200" role="img" aria-label="חתימת ${e(doc.customer.name)}"><path d="${strokePath(doc.strokes)}" fill="none" stroke="#123" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>`:""}
-      <p class="print"><a href="${self}?format=pdf">הורדת PDF</a></p><button type="button" id="print-copy" class="print">הדפסה</button></main></body></html>`;
+      <meta name="robots" content="noindex,nofollow"><title>${e(title)} | שפע נדל״ן</title><link rel="stylesheet" href="/sign.css?v=1">
+      <script type="module" src="/visit-print.mjs"></script></head><body class="sign-copy"><main>
+      ${doc.terms.test?`<p class="sign-trial">${TRIAL_NOTE}</p>`:""}<article class="office-form">${formHtml(form,{escaped:e,number,signature:drawn})}</article><p>אסמכתה <bdi>${e(doc.reference)}</bdi></p>
+      <p class="print"><a href="${self}?format=pdf">הורדת PDF</a> <button type="button" id="print-copy">הדפסה</button></p></main></body></html>`;
     return new Response(html,{headers:{...privateHeaders,"Content-Type":"text/html; charset=utf-8","Referrer-Policy":"no-referrer",
-      "Content-Security-Policy":"default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+      "Content-Security-Policy":"default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
   }
   return {office,open};
 }

@@ -61,7 +61,7 @@ function signaturePad(box) {
 function documentPage(doc) {
   const c=doc.customer, lock=doc.test?"readonly":"required";
   present(`${heading(doc.title)}<p>אסמכתה <bdi>${e(doc.reference)}</bdi></p>${doc.test?trial:""}
-    <article class="visit-panel sign-doc">${doc.sections.map(s=>`<h2>${e(s.title)}</h2>${s.lines.map(line=>`<p>${e(line)}</p>`).join("")}`).join("")}</article>
+    <article class="visit-panel office-form">${doc.html}</article>
     <form class="visit-panel" novalidate><h2>הפרטים שלך</h2>
       <div class="visit-fields">${field("name","שם מלא",`maxlength="60" autocomplete="name" ${lock}`,c.name)}
         ${field("identity","מספר תעודת זהות",`inputmode="numeric" maxlength="9" dir="ltr" autocomplete="off" ${lock}`,c.identity)}

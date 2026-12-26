@@ -67,15 +67,15 @@ test("seller signs the order and then the separate exclusivity agreement",async(
   const exclusive={end:inDays(90),actions:["sign","digital"]};
   await o.request(seller(id,{exclusive:{...exclusive,actions:["sign"]}}),400);
   await o.request(seller(id,{exclusive:{...exclusive,end:inDays(200)}}),400);
-  const {links}=await o.request(seller(id,{exclusive,properties:[{id,address:"הרצל 1, דירה 4",fee,notes:"גוש 1"}]}));
+  const {links}=await o.request(seller(id,{exclusive,properties:[{id,address:"הרצל 1, דירה 4",fee,form:{block:"4321",balcony:"12 מ״ר",directions:["צפון"],notes:"מפתח אצל השכן"}}]}));
   assert.equal(links.length,1);
   const [{token,id:docId}]=links;
   const page=await o.raw(`/sign/${token}`);
   assert.equal(page.status,200);assert.match(page.headers.get("x-robots-tag"),/noindex/);
   let list=(await o.json("/api/office/signing")).requests;
   assert.equal(list.length,2);assert.equal(list.find(r=>r.id===docId).openedAt,null,"loading the page alone (link previews) is not an opening");
-  const doc=await o.open(token), text=JSON.stringify(doc.sections);
-  assert.match(text,/הרצל 1, דירה 4/);assert.match(text,/דמי תיווך 2% ממחיר העסקה המוסכם בתוספת מע״מ/);assert.match(text,/רישיון תיווך 111/);assert.match(text,/2,400,000/);
+  const doc=await o.open(token), text=doc.html;
+  assert.match(text,/הרצל 1, דירה 4/);assert.match(text,/א\. מכירה: 2% מהסכום הכולל של העסקה \+ מע״מ/);assert.match(text,/ב\. שכירות: /);assert.match(text,/ווילדורף יזמות בע״מ/);assert.match(text,/רשיון תיווך מס׳.*111/s);assert.match(text,/4321/);assert.match(text,/12 מ״ר/);assert.match(text,/השלמות לפי חוק המתווכים/);assert.doesNotMatch(text,/\{עמלת/);assert.match(text,/2,400,000/);
   assert.doesNotMatch(JSON.stringify(doc),new RegExp(person.phone));
   const body={...person,strokes,...agreed};
   for (const bad of [{accepted:false},{explained:false},{privacy:false},{identity:"123456789"},{phone:"0541234568"},{strokes:[]},{strokes:[[1,1,2,2]]},{strokes:[[1,1,700,2]]},{strokes:"x"},{strokes:[],typed:"מישהו אחר"},{address:""}])
@@ -89,7 +89,7 @@ test("seller signs the order and then the separate exclusivity agreement",async(
   assert.ok(signed.next);
   assert.equal((await o.open(token)).status,"signed");
   const second=await o.open(signed.next);
-  assert.equal(second.exclusive,true);assert.match(JSON.stringify(second.sections),/באמצעות שילוט על הנכס/);assert.match(JSON.stringify(second.sections),/4 חדרים.*הערות: גוש 1/);assert.doesNotMatch(JSON.stringify(second.sections),/דמי תיווך 2%/);
+  assert.equal(second.exclusive,true);assert.match(second.html,/באמצעות שילוט על הנכס/);assert.match(second.html,/00001/,"the exclusivity form names the signed order");assert.match(second.html,/א\. מכירה: 2% \+ מע״מ ממחיר העסקה/);assert.match(second.html,/פיצוי מוסכם בשווי 3%/);
   const last=await o.sign(signed.next,{...person,strokes:[],typed:person.name,...agreed});
   assert.equal(last.status,201);assert.equal((await last.json()).next,null);
   assert.equal((await o.open(token)).next,null);
@@ -123,7 +123,7 @@ test("signed forms get a running number per binder, without gaps, printed on eve
   assert.deepEqual((await o.json("/api/office/signing/number/00102")).requests.map(r=>r.id),[next.id]);
   const pdf=await o.call(`/api/office/signing/doc/${next.id}?format=pdf`);
   assert.match(pdf.headers.get("content-disposition"),/owner-00102\.pdf/);
-  assert.match(await (await o.call(`/api/office/signing/doc/${next.id}`)).text(),/טופס בעלי הנכס מס׳ 00102/);
+  assert.match(await (await o.call(`/api/office/signing/doc/${next.id}`)).text(),/טופס בעלי הנכס<\/strong><b>מס׳ 00102/);
 });
 
 test("changed wording applies to new documents only; cancelled, expired and unknown links are closed",async()=>{

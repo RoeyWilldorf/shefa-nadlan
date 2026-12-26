@@ -30,7 +30,7 @@ function waLink(r) {
 
 // ---------- new document ----------
 function startDraft(kind,{propertyId="",leadId=""}={}) {
-  draft={kind,properties:[],signers:[{name:"",phone:""}],leadId:"",broker:0,wantExclusive:false,exclusive:{end:"",actions:["digital","visits"]},test:false,address:{},notes:{},fee:{}};
+  draft={kind,properties:[],signers:[{name:"",phone:""}],leadId:"",broker:0,wantExclusive:false,exclusive:{end:"",actions:[...data.printedActions]},orderNumber:"",test:false,address:{},form:{},fee:{}};
   if (propertyId&&property(propertyId)) pickProperty(propertyId);
   if (leadId) pickLead(leadId);
 }
@@ -40,7 +40,8 @@ function pickProperty(id) {
   if (!p||!allowed(p)||draft.properties.includes(id)) return;
   draft.properties=owner?[id]:[...draft.properties,id].slice(0,10);
   draft.address[id]??=p.address;
-  if (draft.kind!=="exclusive") draft.fee[id]??={...fees()[draft.kind]};
+  draft.fee[id]??={...fees()[draft.kind==="exclusive"?p.deal==="rent"?"landlord":"seller":draft.kind]};
+  if (owner) draft.form[id]??={...p.form,directions:[]};
   if (owner) { draft.exclusive.end=addMonths(today(),3); if (!draft.signers[0].name) draft.signers[0]={name:p.owner,phone:p.ownerPhone}; }
 }
 function pickLead(id) {
@@ -55,6 +56,15 @@ function feeFields(id,fee,rent) {
     <label class="field"><span>חישוב</span><select name="fee-mode" data-id="${id}">${opt("percent",rent?"% מדמי שכירות חודשיים":"% ממחיר העסקה",fee.mode)}${opt("fixed","סכום קבוע בש״ח",fee.mode)}</select></label>
     <label class="field"><span>מע״מ</span><select name="fee-vat" data-id="${id}">${opt("plus","בתוספת מע״מ",fee.vat)}${opt("included","כולל מע״מ",fee.vat)}</select></label>`;
 }
+// The lines of the printed owner form. Filled from the property card; an empty line stays blank on the form.
+let formOpen=false;
+function formFields(id) {
+  const f=draft.form[id], empty=data.propertyFields.filter(([key])=>!String(f[key]??"").trim()).length;
+  const shown=draft.kind==="exclusive"?data.propertyFields.filter(([key])=>["type","rooms","notes"].includes(key)):data.propertyFields;
+  return `<details data-form ${formOpen?"open":""}><summary>פרטי הנכס בטופס${draft.kind==="exclusive"?"":` (${empty} שורות ריקות)`}</summary><div class="scout-fields">
+    ${shown.map(([key,label])=>`<label class="field${key==="notes"?" wide":""}"><span>${e(label)}</span><input name="form" data-id="${id}" data-key="${key}" maxlength="${key==="notes"?600:60}" value="${e(f[key])}"></label>`).join("")}</div>
+    ${draft.kind==="exclusive"?"":`<div class="sign-directions"><span>כיוונים</span>${data.directions.map(name=>`<label class="sign-check"><input type="checkbox" name="direction" data-id="${id}" value="${name}" ${f.directions.includes(name)?"checked":""}><span>${name}</span></label>`).join("")}</div>`}</details>`;
+}
 function newPage() {
   const kinds=[["seller","הזמנת תיווך למכירה, עם בלעדיות אם רוצים"],["landlord","הזמנת תיווך להשכרה"],["buyer","לפני שרואים נכסים למכירה"],["renter","לפני שרואים נכסים להשכרה"],["exclusive","למי שכבר חתם על הזמנה"]];
   const chooser=`<section class="sign-box"><h2>את מי מחתימים?</h2><div class="sign-kinds">${kinds.map(([key,hint])=>`<button type="button" data-kind="${key}" aria-pressed="${draft?.kind===key}">${data.kinds[key].label}<small>${hint}</small></button>`).join("")}</div></section>`;
@@ -66,14 +76,13 @@ function newPage() {
   view.innerHTML=`${chooser}<form class="sign-box" novalidate><h2>${e(spec.title)}</h2>
     ${draft.properties.map(id=>{const p=property(id);return `<div class="sign-prop"><header><strong>${e(p.title)} · ${e(p.town)} · ${nis(p.price)} ₪</strong><button type="button" class="button outline" data-remove="${id}" aria-label="הסרת ${e(p.title)}">הסרה</button></header>
       <div class="scout-fields"><label class="field wide"><span>כתובת הנכס כפי שתופיע במסמך${owner?"":" (הלקוח רואה אותה לפני החתימה)"}</span><input name="address" data-id="${id}" maxlength="200" required value="${e(draft.address[id])}"></label>
-      ${owner?`<label class="field wide"><span>הערות שיופיעו במסמך, למשל גוש וחלקה, ריהוט או מפתח (רשות)</span><input name="notes" data-id="${id}" maxlength="600" value="${e(draft.notes[id])}"></label>`:""}
-      ${draft.kind==="exclusive"?"":feeFields(id,draft.fee[id],p.deal==="rent")}</div></div>`;}).join("")}
+      ${feeFields(id,draft.fee[id],p.deal==="rent")}</div>${owner?formFields(id):""}<div></div></div>`;}).join("")}
     ${owner&&draft.properties.length?"":`<label class="field wide"><span>${draft.properties.length?"הוספת נכס נוסף":"בחירת נכס"}</span><select name="add-property">${opt("",choices.length?"בחרו נכס":"אין נכסים מתאימים. מוסיפים נכס במסך הנכסים",'')}${choices.map(p=>opt(p.id,`${p.title} · ${p.town} · ${nis(p.price)} ₪`,"")).join("")}</select></label>`}
     ${owner?"":`<label class="field wide"><span>לקוח קיים (רשות)</span><select name="lead">${opt("","לקוח חדש",draft.leadId)}${data.leads.map(l=>opt(l.id,`${l.name} · ${l.phone}`,draft.leadId)).join("")}</select></label>`}
     ${draft.signers.map((s,i)=>`<fieldset><legend>${draft.signers.length>1?`חותם ${i+1}`:"מי חותם"}</legend><div class="scout-fields">${field("signer-name","שם מלא",s.name,`data-i="${i}" maxlength="60" required`)}${field("signer-phone","טלפון נייד",s.phone,`data-i="${i}" type="tel" dir="ltr" maxlength="20" required`)}</div>${i?`<button type="button" class="button outline" data-drop="${i}">הסרת החותם</button>`:""}</fieldset>`).join("")}
     ${draft.signers.length<4?`<button type="button" class="button outline" data-add-signer>הוספת חותם, למשל בן או בת זוג</button>`:""}
     ${owner&&draft.kind!=="exclusive"?`<label class="sign-check"><input type="checkbox" name="want-exclusive" ${draft.wantExclusive?"checked":""}><span>להחתים גם על בלעדיות. לפי החוק זה מסמך נפרד, והוא נפתח מיד אחרי חתימת ההזמנה.</span></label>`:""}
-    ${showExclusive?`<fieldset><legend>בלעדיות</legend><div class="scout-fields">${field("end","תאריך סיום",draft.exclusive.end,`type="date" min="${today()}" max="${maxEnd(first)}" required`)}</div>
+    ${showExclusive?`<fieldset><legend>בלעדיות</legend><div class="scout-fields">${field("end","תאריך סיום",draft.exclusive.end,`type="date" min="${today()}" max="${maxEnd(first)}" required`)}${draft.kind==="exclusive"?field("order-number","מספר טופס בעלי הנכס שכבר נחתם",draft.orderNumber,'maxlength="20" dir="ltr"'):""}</div>
       <p class="office-small">במכירת דירה החוק מגביל בלעדיות לשישה חודשים. יש לבצע את פעולות השיווק בשליש הראשון של התקופה.</p><p><b>פעולות השיווק שתבצעו (לפחות שתיים)</b></p>
       ${Object.entries(data.actions).map(([key,label])=>`<label class="sign-check"><input type="checkbox" name="action" value="${key}" ${draft.exclusive.actions.includes(key)?"checked":""}><span>${e(label)}</span></label>`).join("")}</fieldset>`:""}
     ${brokers?.length>1?`<label class="field"><span>המתווך במסמך</span><select name="broker">${brokers.map((b,i)=>opt(i,b.name,draft.broker)).join("")}</select></label>`:""}
@@ -121,7 +130,7 @@ function settingsPage() {
     <h2>עמלות ברירת מחדל</h2><p class="office-small">אפשר לשנות עמלה בכל מסמך לפני השליחה.</p>
     ${Object.entries(feeLabels).map(([kind,label])=>`<fieldset data-fee="${kind}"><legend>${label}</legend><div class="scout-fields">${feeFields(kind,fees()[kind],["landlord","renter"].includes(kind))}</div></fieldset>`).join("")}
     <h2>מספור לתיוק</h2><p class="office-small">כל מסמך מקבל מספר ברגע החתימה, בלי דילוגים, והמספר מודפס על כל עמוד. לכל סוג יש רצף משלו. אפשר לקבוע מאיזה מספר להתחיל. מספר שכבר ניתן לא חוזר.</p><div class="scout-fields">${Object.entries(data.books).map(([book,label])=>field(`start-${book}`,label,s?.starts?.[book]??data.defaults.firstNumber,'type="number" min="1" max="999999" dir="ltr"')).join("")}</div>
-    <h2>נוסחי המסמכים</h2><p class="office-small">כל שורה היא סעיף. פרטי הצדדים, הנכסים, העמלות והבלעדיות נוספים לבד. שינוי חל על מסמכים חדשים בלבד.</p>
+    <h2>נוסחי המסמכים</h2><p class="office-small">כל שורה היא סעיף. פרטי הצדדים והנכס נוספים לבד. {עמלת מכירה} ו־{עמלת השכרה} מתחלפים בעמלה שנקבעה במסמך. השורות שאחרי ״השלמות לפי חוק המתווכים״ אינן בטופס המודפס, והחוק מחייב אותן או שהן מגינות על המשרד. שינוי חל על מסמכים חדשים בלבד.</p>
     ${Object.entries(data.kinds).map(([kind,k])=>`<label class="field wide"><span>${e(k.title)}</span><textarea name="text-${kind}" maxlength="6000">${e(s?.texts?.[kind]||data.defaults.texts[kind])}</textarea></label>`).join("")}
     <div class="office-actions"><button class="button primary" type="submit">שמירה</button><button class="button outline" type="button" data-copy-texts>העתקת כל הנוסחים לעורך דין</button></div></form>`;
 }
@@ -155,7 +164,9 @@ view.addEventListener("input",event=>{
   if (t.name==="find") { find=t.value; clearTimeout(lookup); if (/^\d{1,6}$/.test(find.trim())) lookup=setTimeout(findNumber,350); const at=t.selectionStart; documentsPage(); const box=view.querySelector("[name=find]"); box.focus(); box.setSelectionRange(at,at); return; }
   if (!t.closest("form")||t.closest("[data-settings]")||!draft) return;
   if (t.name==="address") draft.address[id]=t.value;
-  else if (t.name==="notes") draft.notes[id]=t.value;
+  else if (t.name==="form") draft.form[id][t.dataset.key]=t.value;
+  else if (t.name==="direction") draft.form[id].directions=[...view.querySelectorAll("[name=direction]:checked")].map(x=>x.value);
+  else if (t.name==="order-number") draft.orderNumber=t.value;
   else if (t.name?.startsWith("fee-")) draft.fee[id][t.name.slice(4)]=t.value;
   else if (t.name==="signer-name") draft.signers[t.dataset.i].name=t.value;
   else if (t.name==="signer-phone") draft.signers[t.dataset.i].phone=t.value;
@@ -207,12 +218,13 @@ view.addEventListener("submit",async event=>{
       return;
     }
     const result=await api("/requests","POST",{kind:draft.kind,test:draft.test,broker:draft.broker,leadId:draft.leadId,signers:draft.signers,
-      properties:draft.properties.map(id=>({id,address:draft.address[id],notes:draft.notes[id],fee:draft.fee[id]})),exclusive:draft.kind==="exclusive"||draft.wantExclusive?draft.exclusive:null});
+      properties:draft.properties.map(id=>({id,address:draft.address[id],form:draft.form[id],ownerName:property(id).owner,fee:draft.fee[id]})),orderNumber:draft.orderNumber,exclusive:draft.kind==="exclusive"||draft.wantExclusive?draft.exclusive:null});
     await load();
     sent=result.links.map(link=>data.requests.find(r=>r.id===link.id)); draft=null;
     newPage(); say(""); view.querySelector("[data-sent]").scrollIntoView({block:"center"});
   } catch(error) { say(error.message,true); submit.disabled=false; status.scrollIntoView({block:"center"}); }
 });
+view.addEventListener("toggle",event=>{ if (event.target.dataset.form!==undefined) formOpen=event.target.open; },true);
 window.addEventListener("hashchange",show);
 document.addEventListener("visibilitychange",async()=>{ if (!document.hidden&&data&&currentTab()==="documents") { await load().catch(()=>{}); show(); } });
 try {

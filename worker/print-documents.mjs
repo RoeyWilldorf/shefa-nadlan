@@ -1,8 +1,8 @@
-import {LineCapStyle,PDFDocument,PDFHexString,PDFName,PDFOperator,rgb} from "pdf-lib";
+import {PDFDocument,PDFHexString,PDFName,PDFOperator,rgb} from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import bidiFactory from "bidi-js";
 
-const fontAdapter={create(data){
+export const fontAdapter={create(data){
   const font=fontkit.create(data);
   const layout=font.layout.bind(font);
   font.layout=(value,features)=>layout(value,features,undefined,undefined,"ltr");
@@ -15,8 +15,8 @@ const gray=rgb(.16,.2,.26);
 const priceFormat=new Intl.NumberFormat("he-IL",{maximumFractionDigits:2});
 const signedDate=new Intl.DateTimeFormat("he-IL",{dateStyle:"long",timeStyle:"short",timeZone:"Asia/Jerusalem"});
 const width=595.28,height=841.89,margin=44;
-const decode=asset=>Uint8Array.from(atob(asset.base64),c=>c.charCodeAt(0));
-function visual(value) {
+export const decode=asset=>Uint8Array.from(atob(asset.base64),c=>c.charCodeAt(0));
+export function visual(value) {
   const levels=bidi.getEmbeddingLevels(value,"rtl");
   const mirrored=bidi.getMirroredCharactersMap(value,levels);
   return bidi.getReorderedString(value.split("").map((c,i)=>mirrored.get(i)??c).join(""),levels);
@@ -39,12 +39,7 @@ function wrap(value,measure) {
   }
   return lines;
 }
-export const strokePath=strokes=>strokes.map(points=>{
-  let path="";
-  for(let i=0;i<points.length;i+=2) path+=(i?"L":"M")+points[i]+" "+points[i+1]+" ";
-  return points.length===2?path+"l0.1 0":path.trim();
-}).join(" ");
-export async function renderBrokeragePdf({title,reference,createdAt,draft,draftNote="חתימה דיגיטלית אינה פעילה במסמך זה",sections,signature,pageLabel},assets) {
+export async function renderBrokeragePdf({title,reference,createdAt,draft,sections},assets) {
   const pdf=await PDFDocument.create();
   const context=pdf.context;
   const object=value=>context.obj(value);
@@ -93,7 +88,7 @@ export async function renderBrokeragePdf({title,reference,createdAt,draft,draftN
     page.drawLine({start:{x:margin,y:height-97},end:{x:width-margin,y:height-97},color:gold,thickness:1});
     page.pushOperators(PDFOperator.of("EMC",[]));
     draw(page,"שפע נדל״ן",height-49,14,navy);
-    draw(page,pageLabel||(draft?"טיוטה לעיון · ":"אסמכתה ")+reference,height-70,pageLabel?12:10,pageLabel?navy:gray);
+    draw(page,(draft?"טיוטה לעיון · ":"אסמכתה ")+reference,height-70,10,gray);
     y=height-122;
   }
   function text(value,size=11,color=gray,role="P"){
@@ -109,7 +104,7 @@ export async function renderBrokeragePdf({title,reference,createdAt,draft,draftN
   newPage();
   text(title,18,navy,"H1");
   text("שפע נדל״ן · אסמכתה "+reference);
-  if(draft) text("טיוטה לבדיקה. "+draftNote+".");
+  if(draft) text("טיוטה לבדיקה. חתימה דיגיטלית אינה פעילה במסמך זה.");
   text((draft?"הופקה ":"נחתם ")+signedDate.format(new Date(createdAt)));
   y-=12;
   for(const section of sections){
@@ -118,30 +113,19 @@ export async function renderBrokeragePdf({title,reference,createdAt,draft,draftN
     for(const line of section.lines.filter(Boolean)) text(line);
     y-=9;
   }
-  if(signature?.strokes?.length){
-    // Hand-drawn signature: vector strokes on a 600x200 canvas.
-    if(y<150) newPage();
-    const scale=.36;
-    page.pushOperators(PDFOperator.of("BMC",[mark("Artifact")]));
-    page.drawSvgPath(strokePath(signature.strokes),{x:width-margin-600*scale,y:y+6,scale,borderColor:navy,borderWidth:3.2,borderLineCap:LineCapStyle.Round});
-    page.drawLine({start:{x:width-margin-600*scale,y:y-200*scale},end:{x:width-margin,y:y-200*scale},color:gray,thickness:.6});
-    page.pushOperators(PDFOperator.of("EMC",[]));
-    y-=200*scale+16;
-    text("חתימת "+signature.name);
-  }
   const pages=pdf.getPages();
   root.set(mark("ParentTreeNextKey"),object(pageNumber));
   pages.forEach((current,index)=>{
-    if(draft) draw(current,"טיוטה לבדיקה · "+draftNote,48,9,gray);
+    if(draft) draw(current,"טיוטה לבדיקה · חתימה דיגיטלית אינה פעילה במסמך זה",48,9,gray);
     draw(current,`עמוד ${index+1} מתוך ${pages.length}`,32,9,gray);
   });
   return pdf.save();
 }
 const nameLine=person=>"שם מלא "+(person.name??(person.firstName+" "+person.lastName));
-export const contactLines=person=>[nameLine(person),person.identity?"מספר זהות "+person.identity:"",person.address?"כתובת "+person.address:"",
+const contactLines=person=>[nameLine(person),person.identity?"מספר זהות "+person.identity:"",person.address?"כתובת "+person.address:"",
   person.phone?"טלפון "+person.phone:"",person.email?"דוא״ל "+person.email:""];
-export const priceLine=property=>"מחיר מבוקש "+priceFormat.format(property.price)+" ₪"+(property.deal==="rent"?" לחודש":"");
-export function feeLine(property){
+const priceLine=property=>"מחיר מבוקש "+priceFormat.format(property.price)+" ₪"+(property.deal==="rent"?" לחודש":"");
+function feeLine(property){
   const fee=property.fee;
   const amount=fee.amount===0?"ללא דמי תיווך":
     fee.mode==="fixed"?priceFormat.format(fee.amount)+" ₪":

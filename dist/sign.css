@@ -1,8 +1,38 @@
 /* /sign/<link> - client signing page, and /office/sign - office signing screen */
 .sign-page .visit-main{max-width:760px}
-.sign-doc h2{font-size:1.12rem;margin:1.1rem 0 .3rem}
-.sign-doc h2:first-child{margin-top:0}
-.sign-doc p{line-height:1.65;overflow-wrap:anywhere}
+/* The office's printed form (worker/office-form.mjs), on the signing page and in the signed copy */
+.office-form{color:#1a1a1f;font-size:.95rem;line-height:1.5;overflow-wrap:anywhere}
+.office-form p{margin:.3rem 0}
+.office-form h2{font-size:1rem;margin:.9rem 0 .3rem}
+.form-head{display:flex;justify-content:space-between;gap:.8rem;align-items:flex-end;border-bottom:1.5px solid #1a1a1f;padding-bottom:.4rem}
+.form-head p{margin:0;font-size:.78rem}
+.form-head .form-office{font-size:1rem;font-weight:700}
+.form-office strong{font-size:1.5rem}
+.form-head img{width:clamp(84px,22vw,120px);height:auto;flex:none}
+.form-title{display:flex;flex-wrap:wrap;gap:.2rem 1rem;align-items:baseline;margin-top:.8rem;font-size:1.2rem}
+.form-title b{color:#b51b1b}
+.form-row{display:flex;flex-wrap:wrap;gap:.15rem .8rem;margin:.35rem 0}
+.form-row>div{flex:1 1 7.5rem;display:flex;gap:.35rem;align-items:baseline}
+.form-row span{flex:none;max-width:70%}
+.form-row b{flex:1;min-height:1.5em;border-bottom:1px solid #8a8a92;color:#122a6b;font-weight:600}
+.form-row bdi{white-space:normal}
+.form-checks{display:flex;flex-wrap:wrap;gap:.3rem 1.2rem;margin:.45rem 0}
+.form-checks.stacked{display:grid}
+.form-checks>span{display:flex;gap:.45rem;align-items:flex-start}
+.form-checks i{flex:none;width:1.15rem;height:1.15rem;margin-top:.12rem;border:1.5px solid #1a1a1f;display:grid;place-items:center;font-style:normal;font-weight:800;line-height:1;color:#122a6b}
+.form-state{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.office-form table{width:100%;border-collapse:collapse;margin:.4rem 0;font-size:.86rem;table-layout:fixed}
+.office-form th,.office-form td{border:1px solid #1a1a1f;padding:.3rem;text-align:center;vertical-align:top}
+.office-form td{color:#122a6b;font-weight:600}
+.form-box{border:1.5px solid #1a1a1f;border-radius:.4rem;padding:.3rem .7rem;margin:.6rem 0}
+.form-sign{display:flex;gap:.6rem;align-items:flex-end;margin:1rem 0;font-weight:700}
+.form-sign span{white-space:nowrap}
+.form-sign div{flex:0 1 18rem;min-height:2.4rem;border-bottom:1px solid #1a1a1f;color:#122a6b}
+.form-sign svg{display:block;max-width:200px}
+.form-annex{border-top:1px solid #8a8a92;margin-top:1rem}
+.sign-copy{font-family:system-ui,sans-serif;background:#fff;margin:1rem}
+.sign-copy main{max-width:48rem;margin:auto}
+@media print{.sign-copy .print{display:none}.sign-copy{margin:0}.form-annex{break-before:page;border:0}}
 .sign-trial{background:#fff3d6;border:1px solid #edcf85;border-radius:.65rem;padding:.7rem 1rem;font-weight:700}
 .sign-pad{position:relative;border:2px dashed #7f93b0;border-radius:.8rem;background:#fff;aspect-ratio:3/1;margin-block:.4rem}
 .sign-pad canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair;border-radius:.8rem}
@@ -40,3 +70,5 @@
 .sign-key{display:block;direction:ltr;text-align:left;overflow-wrap:anywhere;background:#f4f4ef;padding:8px 10px;border-radius:8px;font-family:monospace}
 .sign-page bdi,.sign-office bdi{white-space:nowrap}
 .sign-office .office-brand small{color:#53645a}
+.sign-prop summary{cursor:pointer;min-height:40px;display:flex;align-items:center;font-weight:700}
+.sign-directions{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
