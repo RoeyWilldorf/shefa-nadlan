@@ -8,6 +8,7 @@ import {makeProspects} from "./prospects.mjs";
 import {makeOfficeOperations,leadRoutingBatch} from "./office-operations.mjs";
 import {ownerDrafts} from "./owner-drafts.mjs";
 import {officeSnapshot} from "./office-backup.mjs";
+import {hasTour,tourMedia,tourPage} from "./property-tours.mjs";
 
 const knownDemo = new Set(["gedera-01","gedera-02","yavne-01","bnei-ayish-01","mazkeret-01","kiryat-ekron-01"]);
 const published = "('active','negotiation')";
@@ -479,6 +480,7 @@ async function listingPage(env,id,url,assets) {
       WHERE property_id=? AND deal=? AND archived_at IS NULL AND ${comparisonWindow} ORDER BY deal_date DESC LIMIT 30`,id,property.deal,...comparisonDates()),
     rows(env.DB,`${catalogSql} AND p.id<>? ORDER BY (p.deal=?) DESC,(p.town=?) DESC,abs(p.price-?) LIMIT 3`,id,property.deal,property.town,property.price),
   ]);
+  const tour=await hasTour(env.DB,id,new Set(photoIds.map(p=>p.id)));
   const icon=name=>`<svg class="icon" aria-hidden="true"><use href="#${name}"/></svg>`;
   const nis=value=>`${currency.format(value)} ₪`;
   const price=`${nis(property.price)}${property.deal==="rent"?" לחודש":""}`;
@@ -539,7 +541,7 @@ async function listingPage(env,id,url,assets) {
       </header>
       <div class="listing-layout">
         <div class="listing-main">
-          ${gallery}
+          ${gallery}${tour?`<p class="listing-tour"><a class="button primary" href="/tour/${id}">${icon("home")}<span>סיור וירטואלי בנכס</span></a></p>`:""}
           <section class="listing-section" aria-labelledby="about-title"><h2 id="about-title">על הנכס</h2>
             <p class="listing-description">${escaped(property.description)}</p></section>
           ${amenities}
@@ -628,6 +630,14 @@ export function makeWorker(assets) {
       if (path.startsWith("/listing-media/")&&method==="GET") {
         const id=path.split("/").at(-1);
         if (idPattern.test(id)) return await fileResponse(env,id,true,assets);
+      }
+      if (path.startsWith("/tour-media/")&&method==="GET") {
+        const id=path.split("/").at(-1);
+        if (idPattern.test(id)) return await tourMedia(env,id);
+      }
+      if (path.startsWith("/tour/")&&method==="GET") {
+        const id=path.split("/").at(-1);
+        if (idPattern.test(id)) return await tourPage(env,id,url.origin);
       }
       if (path.startsWith("/listing/")&&method==="GET") {
         const id=path.split("/").at(-1);
