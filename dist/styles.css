@@ -613,6 +613,7 @@ html.display-motion,html.display-motion *,html.display-motion *::before,html.dis
 .gallery-thumbs img{display:block;width:96px;height:64px;object-fit:cover}
 .listing-gallery.empty{display:grid;place-items:center;gap:6px;aspect-ratio:3/2;border-radius:16px;background:var(--pale);color:var(--muted);text-align:center;padding:20px}
 .listing-gallery.empty .icon{width:42px;height:42px}
+.listing-tour{margin:8px 0 0}.listing-tour .button{width:100%;min-height:52px;font-size:1rem}
 .listing-section{padding-block:22px;border-top:1px solid var(--line)}
 .listing-gallery+.listing-section{border-top:0}
 .listing-section h2{margin:0 0 12px}
@@ -648,7 +649,7 @@ html.display-motion,html.display-motion *,html.display-motion *::before,html.dis
   .listing-layout{grid-template-columns:minmax(0,1fr);gap:8px}
   .listing-aside{position:static;order:-1}
   .listing-main{display:contents}
-  .listing-gallery{order:-2}
+  .listing-gallery,.listing-tour{order:-2}
   .listing-layout{display:flex;flex-direction:column}
   .similar .cards{grid-template-columns:minmax(0,1fr)}
   .mobile-cta{display:flex;align-items:center;gap:8px;position:fixed;inset-inline:0;bottom:0;z-index:40;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line);box-shadow:0 -6px 20px rgba(0,0,0,.08)}

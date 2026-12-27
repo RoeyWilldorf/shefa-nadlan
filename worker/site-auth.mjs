@@ -25,6 +25,7 @@ import {scanListings,morningReport,scoutList,scoutUpdate,scoutSaveTemplates,scou
 import {describeFromPhotos} from "./site-describe.mjs";
 import {officeChat,chatPage} from "./office-chat.mjs";
 import {photoFolders,photosPage} from "./photo-folders.mjs";
+import {officeTours,officePhoto,tourPage,toursPage} from "./property-tours.mjs";
 import {facebookGroups,groupsPage} from "./facebook-groups.mjs";
 import {officeTeam,teamPage,webhook,morningTeam,answerForgotten} from "./office-team.mjs";
 import {connectPage} from "./meta-messages.mjs";
@@ -381,6 +382,19 @@ export function withSiteAuth(worker,{migrations=[],guides=[]}={}) {
         if (task&&ctx?.waitUntil) ctx.waitUntil(task);
       }
       return result;
+    }
+    // Virtual tours: arranged here, opened by clients at /tour/<property> (worker/index.mjs).
+    if ((path==="/office/tours"||path==="/office/tours/")&&(method==="GET"||method==="HEAD")) {
+      if (!owner) return redirect("/login");
+      return new Response(method==="HEAD"?null:toursPage(),{headers:htmlHeaders});
+    }
+    const tourPreview=path.match(/^\/office\/tours\/([0-9a-f-]{36})\/preview$/);
+    if (tourPreview&&method==="GET") return owner?tourPage(env,tourPreview[1],url.origin,{preview:true}):redirect("/login");
+    if (path==="/api/office/tours"||path.startsWith("/api/office/tours/")) {
+      if (!owner||(method!=="GET"&&!sameOrigin(request))) return forbidden();
+      if (!env.DB||!env.BUCKET) return new Response(JSON.stringify({error:"האחסון של המשרד לא מחובר."}),{status:503,headers:{"Content-Type":"application/json; charset=utf-8"}});
+      const photo=path.match(/^\/api\/office\/tours\/photo\/([0-9a-f-]{36})$/);
+      return photo&&method==="GET"?officePhoto(env,photo[1]):officeTours(request,env,path);
     }
     // Facebook groups by area. A person posts; the office keeps the list and the record.
     if ((path==="/office/groups"||path==="/office/groups/")&&(method==="GET"||method==="HEAD")) {
