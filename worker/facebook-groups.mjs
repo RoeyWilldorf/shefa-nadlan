@@ -2,6 +2,7 @@
 // was posted where. Facebook has no API for posting to groups (removed April 2024), so a person posts:
 // the page copies the text and opens the group. Nothing here contacts Facebook.
 import {groupUrl} from "../dist/group-post.mjs";
+import {catalog,groupRules,CHECKED} from "./group-catalog.mjs";
 
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
 const problem=(status,error)=>reply({error},status);
@@ -32,8 +33,18 @@ export async function facebookGroups(request,env,path) {
       all("SELECT id,group_id,property_id,max(at) AS at FROM facebook_group_posts GROUP BY group_id,property_id"),
     ]);
     // Owner details and the exact address stay out: this page writes public posts.
-    return reply({posts,groups:groups.map(({towns_json,...g})=>({...g,towns:JSON.parse(towns_json)})),
+    const known=new Set(groups.map(g=>g.url));
+    return reply({posts,checked:CHECKED,groups:groups.map(({towns_json,...g})=>({...g,towns:JSON.parse(towns_json),rules:groupRules(g.url)})),
+      suggested:catalog.filter(g=>!known.has(g.url)).map(({id,name,url,towns,deal,note,joined})=>({id,name,url,towns,deal,note,joined,rules:groupRules(url)})),
       properties:properties.map(p=>({id:p.id,title:p.title,town:p.town,neighborhood:p.neighborhood,deal:p.deal,type:p.property_type,price:p.price,rooms:p.rooms,area:p.area,description:p.description,specs:JSON.parse(p.specs_json||"{}"),cover:p.cover}))});
+  }
+  // Groups from the checked list: one by its id, or every group the office's account is already a member of.
+  if (rest==="/suggested"&&method==="POST") {
+    const {id}=await body()??{}, chosen=catalog.filter(g=>id?g.id===id:g.joined);
+    if (!chosen.length) return problem(404,"הקבוצה לא נמצאה.");
+    const insert=db.prepare("INSERT OR IGNORE INTO facebook_groups (id,name,url,towns_json,deal,note,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)");
+    await db.batch(chosen.map(g=>insert.bind(crypto.randomUUID(),g.name,g.url,JSON.stringify(g.towns),g.deal,g.note,at,at)));
+    return reply({ok:true},201);
   }
   if (!rest&&method==="POST"||method==="PUT"&&new RegExp(`^/${ID}$`).test(rest)) {
     const input=groupInput(await body()), id=rest.slice(1);
@@ -86,9 +97,9 @@ export async function facebookGroups(request,env,path) {
 export function groupsPage() {
   return `<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><title>קבוצות פייסבוק | שפע נדל״ן</title><link rel="icon" href="/media/shefa-round.webp" type="image/webp">
-<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=16"><link rel="stylesheet" href="/scout.css?v=2"><link rel="stylesheet" href="/groups.css?v=1"><script type="module" src="/groups.mjs?v=1"></script></head>
+<link rel="stylesheet" href="/styles.css?v=12"><link rel="stylesheet" href="/office.css?v=16"><link rel="stylesheet" href="/scout.css?v=2"><link rel="stylesheet" href="/groups.css?v=2"><script type="module" src="/groups.mjs?v=2"></script></head>
 <body class="office-app scout-app"><a class="skip" href="#groups-main">דילוג לתוכן הראשי</a>
 <header class="scout-top"><a class="office-brand" href="/office"><img src="/media/shefa-round.webp" width="40" height="40" alt=""><span><strong>שפע נדל״ן</strong><small>חזרה לניהול המשרד</small></span></a>
-<nav class="scout-tabs" aria-label="קבוצות פייסבוק"><a href="#" data-tab="post">📣 פרסום נכס</a><a href="#groups" data-tab="groups">👥 הקבוצות שלי</a></nav></header>
+<nav class="scout-tabs" aria-label="קבוצות פייסבוק"><a href="#" data-tab="post">📣 פרסום נכס</a><a href="#groups" data-tab="groups">👥 הקבוצות שלי</a><a href="#join" data-tab="join">➕ להצטרף</a></nav></header>
 <main id="groups-main" class="scout-main groups-main" tabindex="-1"><p id="scout-status" role="status" aria-live="polite"></p><div id="groups-view"></div></main></body></html>`;
 }
