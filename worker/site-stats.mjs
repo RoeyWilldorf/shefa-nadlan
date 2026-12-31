@@ -26,7 +26,7 @@ function sourceOf(request,url) {
 export async function countView(env,request,url) {
   if (!env.DB||request.method!=="GET"||bot.test(request.headers.get("user-agent")||"")) return;
   const path=url.pathname==="/index.html"?"/":url.pathname;
-  if (!isIndexable(path)&&!path.startsWith("/properties/")) return;
+  if (!isIndexable(path)&&!path.startsWith("/properties/")&&!path.startsWith("/tour/")) return;
   const day=israelDay();
   const source=sourceOf(request,url);
   const batch=[env.DB.prepare("INSERT INTO site_page_views (day,path,views) VALUES (?,?,1) ON CONFLICT(day,path) DO UPDATE SET views=views+1").bind(day,path)];
@@ -42,10 +42,10 @@ export async function statsReport(env,days,loadCatalog,towns) {
     env.DB.prepare("SELECT source,sum(views) AS views FROM site_sources WHERE day>=? GROUP BY source ORDER BY views DESC LIMIT 10").bind(since).all(),
   ]);
   let titles={};
-  try { titles=Object.fromEntries(((await (await loadCatalog()).json()).properties??[]).map(p=>[`/listing/${p.id}`,`${p.title} · ${p.town}`])); } catch {}
+  try { titles=Object.fromEntries(((await (await loadCatalog()).json()).properties??[]).flatMap(p=>[[`/listing/${p.id}`,`${p.title} · ${p.town}`],[`/tour/${p.id}`,`סיור וירטואלי: ${p.title}`]])); } catch {}
   const label=path=>titles[path]||(path==="/"?"דף הבית":path==="/valuation.html"?"הערכת שווי":path==="/about.html"?"אודות":path==="/mortgage.html"?"מחשבון משכנתא":path==="/privacy.html"?"מדיניות פרטיות":path==="/accessibility.html"?"הצהרת נגישות":
     path.startsWith("/areas/")?`אזור: ${towns[path.slice(7,-5)]||path}`:path.startsWith("/guides/")?`מדריך: ${path.slice(8,-5)}`:
-    path.startsWith("/properties/")?`נכס לדוגמה: ${path.slice(12,-5)}`:path.startsWith("/listing/")?"נכס שהוסר":path);
+    path.startsWith("/properties/")?`נכס לדוגמה: ${path.slice(12,-5)}`:path.startsWith("/listing/")?"נכס שהוסר":path.startsWith("/tour/")?"סיור של נכס שהוסר":path);
   const total=daily.results.reduce((sum,row)=>sum+row.views,0);
   return {days,total,daily:daily.results,pages:pages.results.map(row=>({...row,label:label(row.path)})),sources:sources.results};
 }

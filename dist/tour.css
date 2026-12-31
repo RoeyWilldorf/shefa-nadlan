@@ -1,0 +1,42 @@
+/* /tour/<property> - the virtual tour clients open */
+@font-face{font-family:Shefa Hebrew;src:url(media/hebrew-regular.ttf) format("truetype");font-weight:400;font-display:swap}
+@font-face{font-family:Shefa Hebrew;src:url(media/hebrew-bold.ttf) format("truetype");font-weight:700;font-display:swap}
+:root{color-scheme:dark;--navy:#153562;--deep:#0c2142;--sand:#edcf85;--ink:#fff;--soft:#c9d5e8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body.tour{margin:0;display:flex;flex-direction:column;overflow:hidden;background:var(--navy);color:var(--ink);font:16px/1.45 "Shefa Hebrew",Arial,sans-serif}
+button,a.btn{font:inherit;color:inherit;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--sand);outline-offset:2px}
+#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:var(--deep);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+#stage.drag{cursor:grabbing}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.tour-top{position:absolute;inset:0 0 auto;padding:12px 16px 40px;display:flex;gap:10px;align-items:center;background:linear-gradient(#0c2142d9,#0c214200);pointer-events:none}
+.tour-top p{margin:0}.tour-top strong{display:block;font-size:18px;line-height:1.2}.tour-top span{font-size:14px}
+#play{margin-inline-start:auto;pointer-events:auto;flex:none;padding:0 16px;border-radius:22px;background:#0c2142cc}
+.spot{position:absolute;top:0;left:0;display:flex;align-items:center;gap:8px;padding:0 14px 0 8px;border-radius:24px;background:#fff;color:var(--navy);font-weight:700;font-size:15px;white-space:nowrap;box-shadow:0 2px 10px #0006}
+.spot i{width:28px;height:28px;border-radius:50%;background:var(--navy);display:grid;place-items:center}
+.spot svg{width:16px;height:16px}
+#room{position:absolute;inset-inline-start:16px;bottom:14px;margin:0;font-size:26px;font-weight:700;line-height:1.1;text-shadow:0 1px 8px #000a;pointer-events:none}
+#back{position:absolute;inset-inline-end:16px;bottom:10px;padding:0 16px;border-radius:22px;background:#0c2142d9;font-size:15px}
+#hint{position:absolute;inset:auto 0 58px;margin:auto;width:max-content;max-width:90%;text-align:center;padding:8px 16px;border-radius:20px;background:#0c2142d9;font-size:15px;pointer-events:none;transition:opacity .4s}
+#hint.off{opacity:0}
+#rooms{flex:none;display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;padding:10px 16px 6px;scrollbar-width:none}
+#rooms button{flex:none;scroll-snap-align:center;width:84px;padding:0 0 4px;background:none;border-radius:8px;font-size:14px;color:var(--soft)}
+#rooms img{display:block;width:84px;height:56px;object-fit:cover;border-radius:8px;margin-bottom:3px;border:3px solid transparent}
+#rooms [aria-current=true]{color:#fff;font-weight:700}#rooms [aria-current=true] img{border-color:var(--sand)}
+footer{flex:none;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:6px 16px 14px}
+footer p{margin:0;flex:1 1 200px;font-size:15px;color:var(--soft)}footer b{color:#fff;font-size:20px;display:block;line-height:1.2}
+.acts{display:flex;gap:8px;flex:1 1 220px;max-width:340px}
+.btn{flex:1;min-height:44px;display:grid;place-items:center;padding:0 14px;border-radius:10px;text-decoration:none;font-weight:700;background:#ffffff1f;color:#fff}
+.btn.go{background:var(--sand);color:var(--deep)}
+dialog{width:min(480px,calc(100% - 32px));max-height:88%;overflow:auto;border:0;border-radius:14px;padding:20px;background:#fff;color:#1b2c47}
+dialog::backdrop{background:#0c2142b8}
+dialog h2{margin:0 0 4px;font-size:22px;line-height:1.2}dialog h3{margin:20px 0 4px;font-size:17px}dialog p{margin:4px 0 10px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;margin:10px 0}dt{color:#53617a}dd{margin:0;font-weight:700}
+dialog .btn{background:#e8edf6;color:var(--navy);margin-top:8px;width:100%}dialog .btn.go{background:var(--navy);color:#fff}
+dialog a:not(.btn){color:var(--navy);font-weight:700}
+dialog :focus-visible{outline-color:var(--navy)}
+[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.small{font-size:13px;color:#53617a}
+@media(max-height:520px){#rooms img{display:none}#rooms button{width:auto;padding:0 12px}#rooms{padding-block:4px 0}footer{padding-block:4px 8px}}

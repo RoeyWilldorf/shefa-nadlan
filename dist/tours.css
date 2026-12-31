@@ -1,0 +1,27 @@
+/* /office/tours - arranging a virtual tour */
+.tour-rooms{display:grid;gap:12px;margin:14px 0;padding:0;list-style:none}
+.tour-room{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;align-items:start;background:#fff;border:1px solid #e3e0d6;border-radius:16px;padding:12px}
+.tour-room img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#eef1ee}
+.tour-room p{margin:6px 0 0;font-size:.92rem;color:#3d4d45}
+.tour-room .office-actions{margin:10px 0 0}
+.tour-room .button{min-height:44px}
+.tour-left{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.tour-left button{padding:0;border:1px solid #cfd8d2;border-radius:12px;background:#fff;overflow:hidden;font-weight:700;color:#153562}
+.tour-left img{width:100%;aspect-ratio:4/3;object-fit:cover}
+.tour-left span{display:block;padding:8px}
+.tour-state{display:inline-block;padding:2px 10px;border-radius:999px;background:#eef1ee;font-size:.85rem;font-weight:700}
+.tour-state.on{background:#2e7d32;color:#fff}
+.tour-link{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0;padding:12px 16px;border-radius:14px;background:#f2f6f2}
+.tour-link bdi{overflow-wrap:anywhere;font-weight:700}
+.tour-save{position:sticky;bottom:0;z-index:4;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 0;background:#faf9f5;border-top:1px solid #e3e0d6}
+#arrow-dialog{width:min(860px,calc(100% - 24px));max-height:94vh;overflow:auto;border:0;border-radius:16px;padding:16px}
+#arrow-dialog::backdrop{background:#0c2142b8}
+#arrow-dialog h2{font-size:1.3rem;margin-bottom:6px}
+.arrow-photo{position:relative;margin:10px 0;overflow-x:auto}
+.arrow-photo>div{position:relative;width:max-content;max-width:100%;margin:auto;cursor:crosshair}
+.arrow-photo.wide>div{max-width:none}
+.arrow-photo img{display:block;max-width:100%;max-height:56vh;border-radius:10px}
+.arrow-photo.wide img{max-width:none;height:46vh}
+.arrow-pin{position:absolute;transform:translate(-50%,-50%);padding:4px 12px;border-radius:999px;background:#fff;color:#153562;font-weight:700;font-size:.9rem;box-shadow:0 2px 8px #0006;white-space:nowrap;pointer-events:none}
+.arrow-pin.new{background:#edcf85}
+@media (max-width:560px){.tour-room{grid-template-columns:104px minmax(0,1fr)}}
