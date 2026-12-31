@@ -1,6 +1,6 @@
 // Office page /office/groups: posting a property to the Facebook groups of its area. Facebook does not let
 // any system post to groups, so each press copies the text and opens the next group, and a person pastes it.
-import {groupsFor,groupWait,groupState,groupOpening,groupBody,listingLink,postsToday,REPEAT_DAYS,DAY_LIMIT} from "./group-post.mjs?v=2";
+import {groupsFor,groupWait,groupState,groupOpening,groupBody,groupExtra,groupMissing,listingLink,postsToday,REPEAT_DAYS,DAY_LIMIT} from "./group-post.mjs?v=2";
 import {towns as officeTowns} from "./listings.mjs";
 
 const view=document.getElementById("groups-view"), status=document.getElementById("scout-status");
@@ -80,7 +80,7 @@ function drawPhotos() {
     <button type="button" class="button outline" data-act="photos" ${picked.size?"":"disabled"}>${shareFiles?"התמונות מוכנות, לחצו לשמירה":`שמירת ${count(picked.size,"תמונה אחת","תמונות")}`}</button>
     ${apple?'<p class="office-small">בחלון שנפתח בוחרים ״שמירת תמונות״.</p>':""}`;
 }
-const postText=(p,index,group)=>[groupOpening(p,index),body.trim(),withLink&&group?.rules?.links!==false?listingLink(location.origin,p.id):""].filter(Boolean).join("\n\n");
+const postText=(p,index,group)=>[groupOpening(p,index),body.trim(),groupExtra(group,p),withLink&&group?.rules?.links!==false?listingLink(location.origin,p.id):""].filter(Boolean).join("\n\n");
 function drawGroups() {
   const p=property(), box=document.getElementById("group-list");
   if (!p||!box) return;
@@ -93,7 +93,9 @@ function drawGroups() {
     <ol class="group-list">${groups.map((g,i)=>{
       const {posted,last,wait}=states[i], asked=!posted&&waiting?.group===g.id&&waiting.property===p.id;
       return `<li class="${posted?"is-posted":asked?"is-asked":""}" id="g-${g.id}"><div><strong>${esc(g.name)}</strong>
-        ${posted?`<small>✓ פורסם ב-${day(last.at)}</small>`:last?`<small>פורסם ב-${day(last.at)}, אפשר שוב</small>`:""}${about(g)}${rulesLine(g)}</div>
+        ${posted?`<small>✓ פורסם ב-${day(last.at)}</small>`:last?`<small>פורסם ב-${day(last.at)}, אפשר שוב</small>`:""}${about(g)}${rulesLine(g)}
+        ${!posted&&groupMissing(g,p).length?`<small class="group-missing">הקבוצה דורשת ולא רשום בנכס: ${groupMissing(g,p).join(", ")}. כדאי להוסיף לטקסט.</small>`:""}
+        ${posted?"":`<details class="group-preview"><summary>הפוסט לקבוצה הזו</summary><p>${esc(postText(p,i,g))}</p></details>`}</div>
         ${posted?`<button type="button" class="group-undo" data-act="undo" data-id="${last.id}">ביטול הסימון</button>`
         :asked?`<div class="group-ask"><p>פרסמתם בקבוצה הזו?</p><button type="button" class="button primary" data-act="posted" data-id="${g.id}">כן, פרסמתי</button><button type="button" class="button outline" data-act="not-yet">עוד לא</button></div>`
         :wait?`<p class="group-wait">⏳ ${esc(wait)}</p>`
@@ -211,10 +213,10 @@ view.addEventListener("click",async event=>{
   try { await actions[button.dataset.act](button); } catch(error) { say(error.message,true); }
   button.disabled=false;
 });
-view.addEventListener("input",event=>{ if (event.target.name==="body") { body=event.target.value; draft.keep(); } });
+view.addEventListener("input",event=>{ if (event.target.name==="body") { body=event.target.value; draft.keep(); drawGroups(); } });
 view.addEventListener("change",event=>{
   const {name,checked,form}=event.target;
-  if (name==="link") { withLink=checked; draft.keep(); }
+  if (name==="link") { withLink=checked; draft.keep(); drawGroups(); }
   if (!checked||!form) return;
   if (name==="everywhere") form.querySelectorAll("[name=towns]").forEach(x=>{x.checked=false;});
   else if (name==="towns") form.elements.everywhere.checked=false;

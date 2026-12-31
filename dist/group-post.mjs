@@ -8,7 +8,7 @@ export const DAY_LIMIT=8;    // posts in 24 hours before the page suggests stopp
 const DAY=86400000;
 
 const same=town=>String(town??"").replace(/[^א-תa-z0-9]/gi,"").replace(/^קרית/,"קריית").toLowerCase();
-const inHood=(hoods,property)=>hoods.some(h=>same(property.neighborhood).includes(same(h)));
+const inHood=(hoods,property)=>hoods.some(h=>[property.neighborhood,property.town].some(x=>same(x).includes(same(h))));
 // A group with no towns covers every area. A neighbourhood group takes only properties of its neighbourhoods.
 export const groupFits=(group,property)=>(!group.deal||group.deal===property.deal)&&(!group.towns.length||group.towns.some(t=>same(t)===same(property.town)))
   &&(!group.rules?.hoods||inHood(group.rules.hoods,property));
@@ -61,5 +61,17 @@ export function groupBody(p) {
   const features=Object.entries(featureNames).filter(([key])=>p.specs?.[key]===true).map(([,label])=>label).join(", ");
   const price=`מחיר: ${number.format(p.price)} ₪${p.deal==="rent"?" לחודש":""}`;
   return withBrandContacts([facts,features,price,p.description,"לפרטים ולתיאום ביקור, שפע נדל״ן:"].filter(Boolean).join("\n\n"));
+}
+
+// What a group requires beyond the usual post: lines to add, and what the property card does not say yet.
+const needNames={rooms:"מספר חדרים",area:"שטח",floor:"קומה",lift:"מעלית",parking:"חניה",availableOn:"תאריך כניסה"};
+const needValue=(p,key)=>key==="rooms"||key==="area"?p[key]:p.specs?.[key];
+const inBuilding=p=>["דירה","דירת גן","פנטהאוז","דופלקס"].includes(p.type);
+const needsOf=(group,p)=>(group?.rules?.needs??[]).filter(key=>!["floor","lift"].includes(key)||inBuilding(p));
+export const groupMissing=(group,p)=>needsOf(group,p).filter(key=>[null,undefined,""].includes(needValue(p,key))).map(key=>needNames[key]);
+export function groupExtra(group,p) {
+  const needs=needsOf(group,p), date=String(p.specs?.availableOn??"");
+  return [needs.includes("lift")&&p.specs?.lift===false&&"אין מעלית",needs.includes("parking")&&p.specs?.parking===false&&"אין חניה",
+    needs.includes("availableOn")&&date&&`כניסה: ${date.split("-").reverse().join(".")}`,group?.rules?.broker&&"המפרסם הוא משרד תיווך"].filter(Boolean).join(" | ");
 }
 export const listingLink=(origin,id)=>`${origin}/listing/${id}?utm_source=facebook-group&utm_medium=social`;

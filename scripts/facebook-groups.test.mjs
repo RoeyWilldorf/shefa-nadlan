@@ -4,7 +4,7 @@ import {localDatabase,localBucket} from "./local-bindings.mjs";
 import {collectAssets} from "./build.mjs";
 import {makeWorker} from "../worker/index.mjs";
 import {withSiteAuth} from "../worker/site-auth.mjs";
-import {groupFits,groupUrl,groupState,groupOpening,groupBody,groupsFor,groupWait,postsToday} from "../dist/group-post.mjs";
+import {groupFits,groupUrl,groupState,groupOpening,groupBody,groupExtra,groupMissing,groupsFor,groupWait,postsToday} from "../dist/group-post.mjs";
 import {catalog,groupRules} from "../worker/group-catalog.mjs";
 
 const origin="https://shefa.example";
@@ -144,4 +144,17 @@ test("a group's own rules decide when to post",()=>{
   assert.equal(groupWait(sunday,[],Date.parse("2026-12-27T14:30:00Z")),"");
   assert.equal(groupWait({id:"x",rules:null},ago(0),now),"");
   assert.equal(groupState(ago(30),"g","other",now,true).posted,true);
+});
+test("a neighbourhood is found also when it was typed as the town, and a group's required details are checked",()=>{
+  const ids=p=>groupsFor(all,p).map(g=>g.id);
+  assert.ok(ids({town:"קרית גת",neighborhood:"כרמי גת צפון",deal:"sale"}).includes("403245140138651"));
+  assert.ok(ids({town:"כרמי גת",neighborhood:"",deal:"sale"}).includes("403245140138651"));
+  assert.ok(!ids({town:"קריית גת",neighborhood:"גליקסון",deal:"sale"}).includes("403245140138651"));
+  assert.ok(!ids({town:"אשדוד",neighborhood:"רובע ח",deal:"sale"}).includes("391205415385671"));
+  const flat={type:"דירה",rooms:4,area:null,specs:{lift:false,parking:null,floor:0,availableOn:"2027-03-01"}}, g={rules:{needs:["rooms","area","floor","lift","parking","availableOn"],broker:true}};
+  assert.deepEqual(groupMissing(g,flat),["שטח","חניה"]);
+  assert.equal(groupExtra(g,flat),"אין מעלית | כניסה: 01.03.2027 | המפרסם הוא משרד תיווך");
+  assert.deepEqual(groupMissing({rules:{needs:["floor","lift"]}},{type:"בית פרטי",specs:{}}),[]);
+  assert.equal(groupExtra({rules:null},flat),"");
+  for (const x of all) assert.ok(groupMissing(x,{type:"דירה",specs:{}}).every(Boolean),x.name);
 });
